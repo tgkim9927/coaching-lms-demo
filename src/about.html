@@ -1,0 +1,101 @@
+      <div class="page" id="page-settings">
+        <div class="card mb-12">
+          <div class="card-body">
+            <p class="about-lead"><b>전문코치 양성과정 출결 관리 시스템</b>은 기수제 교육과정의 출결·보강·수료를 한곳에서 관리하기 위해 만든 경량 LMS입니다. 별도 서버를 두지 않고 <b>Google Apps Script + Google Sheets</b>만으로 동작하도록 설계했으며, 관리자 화면과 학습자용 모바일 포털 두 가지 화면을 제공합니다.</p>
+          </div>
+        </div>
+
+        <div class="card mb-12">
+          <div class="card-header"><span class="card-title">시스템 구조</span></div>
+          <div class="card-body">
+            <div class="arch">
+              <div class="arch-col">
+                <div class="arch-box"><b>관리자 웹</b>마스터 · 일반 관리자 · 대표코치(조회 전용)</div>
+                <div class="arch-box"><b>학습자 모바일 포털</b>기수 + 8자리 접속코드 로그인</div>
+                <div class="arch-box"><b>USB QR 리더기</b>교육장 출석 체크인</div>
+              </div>
+              <div class="arch-arrow" aria-hidden="true">→</div>
+              <div class="arch-col">
+                <div class="arch-box core"><b>Apps Script 웹앱 (Code.gs)</b>action 라우터 · API 50여 개<br>세션 토큰 발급과 역할별 권한 검사<br>출결 · 보강 · 수료 판정 로직</div>
+                <div class="arch-box"><b>MailApp</b>관리자 로그인 OTP · 권한 이양 인증 · 보강 요청 알림</div>
+              </div>
+              <div class="arch-arrow" aria-hidden="true">→</div>
+              <div class="arch-col">
+                <div class="arch-box data"><b>Google Sheets (DB)</b>기수 · 수강생 · 교육일정 · 출결 · 포털계정 · 관리자 · OTP · 보강요청 · 보강수강신청 · 모듈설정 (10개 시트)</div>
+              </div>
+            </div>
+            <p class="arch-note">이 데모는 서버 없이 동작하도록 SpreadsheetApp · MailApp 등 Apps Script API를 브라우저에서 재현한 실행 환경을 만들고, 그 위에서 운영 중인 서버 코드(Code.gs)를 거의 그대로 실행합니다. 화면을 흉내 낸 목업이 아니라 실제 로직이 동작합니다.</p>
+          </div>
+        </div>
+
+        <div class="about-grid mb-12">
+          <div class="card">
+            <div class="card-header"><span class="card-title">관리자 기능</span></div>
+            <div class="card-body">
+              <ul class="feature-list">
+                <li><b>출결</b> · QR 체크인, 수기 입력, 다수 인원 일괄 처리, 대상자별 타임라인, 엑셀 내보내기</li>
+                <li><b>보강</b> · 일정별 보강 방법(온라인 · 공개과정 · 차기 기수 연계 · 기타) 지정, 요청 승인·거절 시 출결 자동 반영</li>
+                <li><b>수료</b> · 모듈별 판정 기간을 설정하고, 종료일이 되면 대시보드에 확인 대기로 표시</li>
+                <li><b>운영 데이터</b> · 기수 · 수강생 · 일정 개별/엑셀 일괄 등록, QR 일괄 발급·재발급</li>
+                <li><b>권한</b> · 마스터 전용 계정 관리, 이메일 2단계 인증으로 마스터 권한 이양, 대표코치 조회 전용 모드</li>
+              </ul>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">학습자 포털</span></div>
+            <div class="card-body">
+              <ul class="feature-list">
+                <li><b>출결 현황</b> · 참석·불참·참석률·예정 회차와 전체 일정 타임라인</li>
+                <li><b>모듈 수료 현황</b> · 모듈별 수료·미수료·확인 중 표시</li>
+                <li><b>내 QR</b> · 교육장 체크인용 QR을 전체 화면으로 표시 (기기 해상도에 맞춰 선명하게 렌더링)</li>
+                <li><b>보강</b> · 결석 회차의 보강 방법 확인, 보강 인정 요청, 차기 기수 보강 수강 신청</li>
+                <li><b>접속코드 변경</b> · 영문·숫자 조합 규칙을 실시간으로 검사</li>
+              </ul>
+              <div class="mt-16"><button class="btn btn-primary btn-sm" onclick="openPortalDemo()">학습자 포털 열어 보기</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-12">
+          <div class="card-header"><span class="card-title">문제를 해결한 과정</span></div>
+          <div class="card-body">
+            <div class="decision">
+              <div class="q"><span class="tag tag-design">설계</span>스프레드시트가 날짜를 하루씩 밀어 저장하는 문제</div>
+              <div>시트가 '2026-03-07' 같은 입력을 날짜 객체로 자동 변환하면서, 시간대 차이로 하루 전 날짜가 표시되는 문제가 있었습니다. 날짜·시간 칸을 텍스트 서식으로 고정하고, 요일 계산과 엑셀 날짜 일련번호 변환을 Date 객체 없이 정수 연산(days-from-civil 알고리즘)으로 처리해 서버와 브라우저의 결과를 일치시켰습니다.</div>
+            </div>
+            <div class="decision">
+              <div class="q"><span class="tag tag-design">설계</span>한/영 키 상태에 따라 QR 리더기 인식이 실패하는 문제</div>
+              <div>USB 리더기는 키보드처럼 입력하므로 한글 입력 상태에서는 QR 값이 한글로 조합되었습니다. 입력창을 아예 두지 않고, 문서 전체에서 키 입력을 가로채 입력 문자(e.key) 대신 물리 키 위치(e.code)로 값을 조립해 입력기 상태와 관계없이 인식되도록 했습니다. 스캔 직후에는 잠시 입력을 잠가 연속 스캔에 따른 중복 처리를 막았습니다.</div>
+            </div>
+            <div class="decision">
+              <div class="q"><span class="tag tag-fix">개선</span>권한 검사를 화면이 아닌 서버에서 하도록 재설계</div>
+              <div>초기 버전은 메뉴 표시 여부로만 권한을 나눴습니다. 코드를 검토하면서 웹앱 주소만 알면 누구나 관리 기능을 호출할 수 있다는 점을 확인해, 로그인 성공 시 서버가 세션 토큰을 발급하고 모든 요청에서 역할(학습자 · 관리자 · 대표코치 · 마스터)을 검사하도록 바꿨습니다. 학습자 요청의 수강생 ID도 요청 내용이 아니라 토큰에서 꺼내 다른 사람의 출결을 조회할 수 없게 했습니다.</div>
+            </div>
+            <div class="decision">
+              <div class="q"><span class="tag tag-fix">개선</span>코드 점검으로 찾은 집계 오류 수정</div>
+              <div>교육 당일 체크인 전에 학습자 포털에서 '불참'으로 집계되던 문제, 기수 목록의 수강생 수가 선택한 기수 기준으로만 계산되던 문제, 삭제된 수강생의 접속코드로 로그인되던 문제, 기수를 바꿀 때 대시보드에 이전 기수 일정이 보이던 문제를 수정했습니다.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <div class="card">
+            <div class="card-header"><span class="card-title">사용 기술</span></div>
+            <div class="card-body">
+              <div class="chips">
+                <span>Google Apps Script</span><span>Google Sheets</span><span>HtmlService</span><span>MailApp</span>
+                <span>Vanilla JavaScript</span><span>HTML · CSS</span><span>SheetJS (엑셀 입출력)</span><span>qrcode.js</span>
+              </div>
+              <p class="text-sm mt-12">프레임워크 없이 순수 JavaScript로 작성했습니다. 데모 데이터(기수 2개 · 수강생 26명)는 가상이며, 접속한 날짜를 기준으로 매일 다시 생성됩니다.</p>
+              <div class="mt-12"><button class="btn btn-sm btn-danger" onclick="resetDemo()">데모 데이터 초기화</button></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">데모 메일함</span>
+              <button class="btn btn-sm" onclick="renderDemoOutbox()">새로고침</button>
+            </div>
+            <div class="card-body" id="demo-outbox" style="max-height:320px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>

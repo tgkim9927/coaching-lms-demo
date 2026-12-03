@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+<meta name="theme-color" content="#1c1a15">
+<meta name="color-scheme" content="light only">
+<title>출결 확인 포털 · 루멘코칭아카데미</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>window.DEMO_FILE_PREVIEW = false; /* 일반 웹 호스팅: 파일을 실제로 저장 */</script>
+<script src="demo-ui.js"></script>
+<script src="backend.js"></script>
+<style>
+  :root {
+    --ink: #1c1a15;
+    --ink2: #4a4640;
+    --ink3: #5c5548;
+    --paper: #f7f4ee;
+    --paper2: #ede9e0;
+    --paper3: #e2ddd2;
+    --line: #d4cfc4;
+    --gold: #b8960c;
+    --gold-light: #f5ecc0;
+    --present: #2d6a4f;
+    --present-bg: #e8f5ee;
+    --absent: #8b2635;
+    --absent-bg: #fdecea;
+    --upcoming: #1a4a7a;
+    --upcoming-bg: #e8f0fa;
+    --today: #6b4226;
+    --today-bg: #fdf0e8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: clamp(17px, 4vw, 19px); }
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(180,170,150,0.07) 27px, rgba(180,170,150,0.07) 28px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  /* ── 로딩 ── */
+  .portal-loading {
+    position: fixed; inset: 0; background: var(--paper);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 200; gap: 16px; transition: opacity 0.3s;
+  }
+  .portal-loading.hidden { opacity: 0; pointer-events: none; }
+  .loading-spinner {
+    width: 36px; height: 36px;
+    border: 2px solid var(--line); border-top-color: var(--gold);
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 13px; color: var(--ink3); letter-spacing: 0.04em; }
+  /* ── 로그인 ── */
+  .login-wrap {
+    min-height: 100vh; display: flex; align-items: center;
+    justify-content: center; padding: 24px; position: relative; z-index: 1;
+  }
+  .login-box { width: 100%; max-width: 400px; }
+  .login-header { text-align: center; margin-bottom: 40px; }
+  .login-emblem {
+    width: 64px; height: 64px; margin: 0 auto 20px;
+    border: 2px solid var(--gold); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; color: var(--gold); background: var(--gold-light); position: relative;
+  }
+  .login-emblem::after {
+    content: ''; position: absolute; inset: 4px;
+    border: 1px solid var(--gold); border-radius: 50%; opacity: 0.4;
+  }
+  .login-title {
+    font-family: 'Gowun Batang', serif; font-size: 22px; font-weight: 700;
+    letter-spacing: 0.04em; color: var(--ink); margin-bottom: 6px;
+  }
+  .login-sub { font-size: 15px; color: var(--ink3); letter-spacing: 0.02em; }
+  .login-card {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
+    padding: 32px; box-shadow: 0 2px 0 var(--line), 0 8px 32px rgba(0,0,0,0.06); position: relative;
+  }
+  .login-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--gold), #e8c84a, var(--gold)); border-radius: 4px 4px 0 0;
+  }
+  .input-label {
+    display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--ink2); margin-bottom: 10px; text-transform: uppercase;
+  }
+  /* 기수 선택 드롭다운 (로그인은 기수 + 접속코드가 모두 일치해야 성공) */
+  .cohort-input {
+    width: 100%; padding: 13px 16px;
+    font-family: 'Noto Sans KR', sans-serif; font-size: 16px; font-weight: 500;
+    border: 1px solid var(--line); border-radius: 3px;
+    background: var(--paper2); color: var(--ink); outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s; margin-bottom: 22px; cursor: pointer;
+  }
+  .cohort-input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(184,150,12,0.12); background: #fff; }
+  .code-input {
+    width: 100%; padding: 14px 18px;
+    font-family: 'Gowun Batang', monospace; font-size: 24px; font-weight: 700;
+    letter-spacing: 0.18em; text-align: center; text-transform: uppercase;
+    border: 1px solid var(--line); border-radius: 3px;
+    background: var(--paper2); color: var(--ink); outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s; margin-bottom: 8px;
+  }
+  .code-input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(184,150,12,0.12); background: #fff; }
+  .code-input::placeholder { font-size: 17px; color: var(--ink3); letter-spacing: 0.08em; }
+  .input-hint { font-size: 13px; color: var(--ink3); text-align: center; margin-bottom: 24px; }
+  .login-btn {
+    width: 100%; padding: 13px; background: var(--ink); color: #fff;
+    border: none; border-radius: 3px; font-family: 'Noto Sans KR', sans-serif;
+    font-size: 16px; font-weight: 700; letter-spacing: 0.06em; cursor: pointer;
+    transition: background 0.15s, transform 0.1s; position: relative; overflow: hidden;
+  }
+  .login-btn:hover { background: #2c2a24; }
+  .login-btn:active { transform: scale(0.99); }
+  .login-btn.loading::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.12) 50%, transparent 100%);
+    animation: shimmer 1s infinite;
+  }
+  @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .login-error {
+    margin-top: 14px; padding: 10px 14px;
+    background: var(--absent-bg); border: 1px solid rgba(139,38,53,0.2);
+    border-radius: 3px; font-size: 14px; color: var(--absent); text-align: center; display: none; font-weight: 500;
+  }
+  /* ── 포털 ── */
+  .portal-wrap { display: none; min-height: 100vh; position: relative; z-index: 1; }
+  .portal-wrap.visible { display: block; }
+  .portal-header {
+    background: var(--ink); padding: 0 24px; position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between; height: 52px;
+  }
+  .portal-header-logo {
+    font-family: 'Gowun Batang', serif; font-size: 14px; font-weight: 700;
+    color: rgba(255,255,255,0.9); letter-spacing: 0.04em;
+  }
+  .portal-header-right { display: flex; align-items: center; gap: 12px; }
+  .portal-user-tag { font-size: 14px; color: rgba(255,255,255,0.65); display: flex; align-items: center; gap: 6px; }
+  .portal-user-tag strong { color: rgba(255,255,255,0.95); font-weight: 700; }
+  .logout-btn {
+    font-size: 13px; color: rgba(255,255,255,0.55); cursor: pointer;
+    padding: 5px 10px; border: 1px solid rgba(255,255,255,0.2); border-radius: 2px;
+    transition: all 0.15s; background: none; font-family: inherit; letter-spacing: 0.04em;
+  }
+  .logout-btn:hover { color: rgba(255,255,255,0.7); border-color: rgba(255,255,255,0.3); }
+  /* ── 포털 컨텐츠 ── */
+  .portal-content { max-width: 720px; margin: 0 auto; padding: 32px 20px 100px; }
+  .profile-banner {
+    background: var(--paper2); border: 1px solid var(--line); border-radius: 4px;
+    padding: 24px 28px; margin-bottom: 28px; display: flex; align-items: center;
+    gap: 20px; box-shadow: 0 2px 0 var(--line); flex-wrap: wrap;
+  }
+  .profile-avatar {
+    width: 56px; height: 56px; background: var(--gold-light); border: 2px solid var(--gold);
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: var(--gold); flex-shrink: 0;
+  }
+  .profile-info { flex: 1; min-width: 140px; }
+  .profile-name { font-family: 'Gowun Batang', serif; font-size: 22px; font-weight: 700; margin-bottom: 3px; }
+  .profile-cohort { font-size: 14px; color: var(--ink3); letter-spacing: 0.02em; font-weight: 500; }
+  .profile-actions { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+  .my-qr-btn {
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    padding: 10px 16px; border: 1px solid var(--gold); border-radius: 20px;
+    background: var(--gold-light); color: #8a6f08; font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; transition: all 0.15s;
+  }
+  .my-qr-btn:hover { background: var(--gold); color: #fff; }
+  .code-edit-btn {
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    padding: 10px 16px; border: 1px solid var(--line); border-radius: 20px;
+    background: var(--paper); color: var(--ink2); font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; transition: all 0.15s;
+  }
+  .code-edit-btn:hover { background: var(--paper3); border-color: var(--ink3); color: var(--ink); }
+  /* ── 접속코드 변경 모달 ── */
+  .code-modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 320;
+    background: rgba(28,26,21,0.55); align-items: center; justify-content: center; padding: 20px;
+  }
+  .code-modal-overlay.visible { display: flex; }
+  .code-modal {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
+    width: 100%; max-width: 420px; padding: 28px 26px 24px;
+    box-shadow: 0 12px 48px rgba(0,0,0,0.25); position: relative;
+    max-height: 92vh; overflow-y: auto;
+  }
+  .code-modal::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--gold), #e8c84a, var(--gold)); border-radius: 4px 4px 0 0;
+  }
+  .code-modal-title { font-family: 'Gowun Batang', serif; font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+  .code-modal-desc { font-size: 14px; color: var(--ink3); line-height: 1.6; margin-bottom: 22px; }
+  .code-field { margin-bottom: 16px; }
+  .code-field-input {
+    width: 100%; padding: 12px 16px;
+    font-family: 'Gowun Batang', monospace; font-size: 20px; font-weight: 700;
+    letter-spacing: 0.14em; text-align: center; text-transform: uppercase;
+    border: 1px solid var(--line); border-radius: 3px;
+    background: var(--paper2); color: var(--ink); outline: none; transition: border-color 0.2s;
+  }
+  .code-field-input:focus { border-color: var(--gold); background: #fff; }
+  .code-rule { font-size: 13px; color: var(--ink3); margin-top: 6px; line-height: 1.5; }
+  .code-rule.ok { color: var(--present); font-weight: 700; }
+  .code-rule.bad { color: var(--absent); font-weight: 700; }
+  .code-msg {
+    display: none; margin-top: 4px; margin-bottom: 16px; padding: 10px 14px;
+    border-radius: 3px; font-size: 14px; text-align: center; font-weight: 500;
+  }
+  .code-msg.err { display: block; background: var(--absent-bg); border: 1px solid rgba(139,38,53,0.2); color: var(--absent); }
+  .code-msg.ok  { display: block; background: var(--present-bg); border: 1px solid rgba(45,106,79,0.25); color: var(--present); }
+  .code-modal-btns { display: flex; gap: 10px; margin-top: 8px; }
+  .code-modal-btn {
+    flex: 1; padding: 13px; border-radius: 3px; font-family: 'Noto Sans KR', sans-serif;
+    font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.15s;
+    border: 1px solid var(--line); background: var(--paper2); color: var(--ink2);
+  }
+  .code-modal-btn:hover { background: var(--paper3); }
+  .code-modal-btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .code-modal-btn.primary:hover { background: #2c2a24; }
+  .code-modal-btn:disabled { opacity: 0.6; cursor: default; }
+  /* ── 전체화면 QR 오버레이 ── */
+  .qr-overlay {
+    display: none; position: fixed; inset: 0; z-index: 300;
+    background: rgba(28,26,21,0.94); align-items: center; justify-content: center;
+    flex-direction: column; gap: 18px; cursor: pointer;
+  }
+  .qr-overlay.visible { display: flex; }
+  .qr-close-btn {
+    position: absolute; top: 20px; right: 20px;
+    padding: 9px 16px; border: 1px solid rgba(255,255,255,0.4); border-radius: 20px;
+    background: transparent; color: #fff; font-family: 'Noto Sans KR', sans-serif;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.03em; cursor: pointer; transition: all 0.15s;
+  }
+  .qr-close-btn:hover { background: rgba(255,255,255,0.12); }
+  .qr-overlay-box { background: #fff; padding: 44px; border-radius: 8px; }
+  .qr-overlay-box canvas, .qr-overlay-box img {
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+  }
+  #qr-overlay-text { font-size: 20px !important; letter-spacing: 0.15em !important; opacity: 1 !important; }
+  .qr-overlay-name { color: #fff; font-family: 'Gowun Batang', serif; font-size: 18px; font-weight: 700; }
+  .qr-overlay-hint { color: rgba(255,255,255,0.75); font-size: 14px; font-weight: 500; }
+  .stats-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 28px; }
+  @media (max-width: 480px) { .stats-row { grid-template-columns: repeat(2,1fr); } }
+  .stat-box {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 3px;
+    padding: 16px 14px; text-align: center; box-shadow: 0 1px 0 var(--line);
+  }
+  .stat-num { font-family: 'Gowun Batang', serif; font-size: 30px; font-weight: 700; line-height: 1; margin-bottom: 5px; }
+  .stat-num.s-present { color: var(--present); }
+  .stat-num.s-absent { color: var(--absent); }
+  .stat-num.s-rate { color: #8a6f08; }
+  .stat-num.s-upcoming { color: var(--upcoming); }
+  .stat-label { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink2); }
+  .rate-bar-wrap { margin-bottom: 28px; }
+  .module-status-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .module-badge {
+    flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 4px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 3px;
+    padding: 10px 12px; box-shadow: 0 1px 0 var(--line);
+  }
+  .module-badge .m-label { font-size: 12px; font-weight: 700; color: var(--ink2); }
+  .module-badge .m-status { font-size: 13px; font-weight: 700; }
+  .module-badge .m-status.before { color: var(--ink3); }
+  .module-badge .m-status.pending { color: var(--gold); }
+  .module-badge .m-status.done { color: var(--present); }
+  .module-badge .m-status.notdone { color: var(--absent); }
+  .rate-bar-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .rate-bar-label { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink2); }
+  .rate-bar-pct { font-family: 'Gowun Batang', serif; font-size: 17px; font-weight: 700; color: #8a6f08; }
+  .rate-bar-track { height: 6px; background: var(--paper3); border-radius: 3px; overflow: hidden; border: 1px solid var(--line); }
+  .rate-bar-fill { height: 100%; background: linear-gradient(90deg, var(--gold), #e8c84a); border-radius: 3px; transition: width 1s cubic-bezier(0.4,0,0.2,1); width: 0%; }
+  .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .section-head-line { flex: 1; height: 1px; background: var(--line); }
+  .section-title { font-family: 'Gowun Batang', serif; font-size: 16px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink2); white-space: nowrap; }
+  .timeline { position: relative; padding-left: 28px; }
+  .timeline::before { content: ''; position: absolute; left: 9px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
+  .tl-item { position: relative; margin-bottom: 10px; animation: fadeUp 0.3s ease both; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+  .tl-dot {
+    position: absolute; left: -23px; top: 16px; width: 10px; height: 10px;
+    border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--line); background: var(--paper3);
+  }
+  .tl-dot.present  { background: var(--present); box-shadow: 0 0 0 1px var(--present); }
+  .tl-dot.absent   { background: var(--absent);  box-shadow: 0 0 0 1px var(--absent); }
+  .tl-dot.today    { background: var(--today);   box-shadow: 0 0 0 1px var(--today), 0 0 0 3px rgba(107,66,38,0.15); }
+  .tl-dot.upcoming { background: var(--paper2);  box-shadow: 0 0 0 1px var(--upcoming); }
+  .tl-card {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 3px;
+    padding: 14px 16px; display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; transition: box-shadow 0.15s;
+  }
+  .tl-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .tl-card.today-card    { border-color: var(--today); background: var(--today-bg); }
+  .tl-card.upcoming-card { border-color: var(--line); background: var(--paper2); opacity: 0.75; }
+  .tl-left { flex: 1; min-width: 0; }
+  .tl-date { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink2); margin-bottom: 3px; }
+  .tl-date .today-mark { color: var(--today); font-weight: 700; }
+  .tl-title { font-size: 14px; font-weight: 500; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-meta { font-size: 13px; color: var(--ink2); font-weight: 500; }
+  .tl-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+  .status-chip { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: 0.03em; }
+  .chip-present  { background: var(--present-bg);  color: var(--present);  border: 1px solid rgba(45,106,79,0.35); }
+  .chip-absent   { background: var(--absent-bg);   color: var(--absent);   border: 1px solid rgba(139,38,53,0.35); }
+  .chip-upcoming { background: var(--upcoming-bg); color: var(--upcoming); border: 1px solid rgba(26,74,122,0.3); }
+  .chip-today    { background: var(--today-bg);    color: var(--today);    border: 1px solid rgba(107,66,38,0.35); }
+  .empty-state { text-align: center; padding: 48px 24px; color: var(--ink2); }
+  .empty-icon { font-size: 32px; margin-bottom: 10px; }
+  .empty-text { font-size: 16px; font-weight: 500; }
+  :root { --dui-accent: var(--ink); }
+  .text-sm { font-size: 13px; color: var(--ink2); }
+  /* 체험용 계정 (포트폴리오 데모) */
+  .demo-accounts { margin-top: 18px; border: 1px dashed var(--gold); border-radius: 4px; padding: 14px 16px; background: rgba(245,236,192,0.35); }
+  .demo-acc-title { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #8a6f08; margin-bottom: 10px; }
+  .demo-acc-list { display: flex; flex-direction: column; gap: 8px; }
+  .demo-acc { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); cursor: pointer;
+    font-family: 'Noto Sans KR', sans-serif; color: var(--ink); transition: border-color 0.15s, background 0.15s; }
+  .demo-acc:hover { border-color: var(--gold); background: #fff; }
+  .demo-acc:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .demo-acc .who { font-size: 15px; font-weight: 700; }
+  .demo-acc .meta { display: block; font-size: 12px; color: var(--ink3); font-weight: 500; margin-top: 2px; }
+  .demo-acc .code { font-family: 'Gowun Batang', monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink2); white-space: nowrap; }
+  .demo-foot { text-align: center; font-size: 12px; color: var(--ink3); margin-top: 18px; line-height: 1.6; }
+  .portal-footer { position: fixed; bottom: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, var(--gold), #e8c84a, var(--gold)); opacity: 0.6; z-index: 1; }
+  /* 보강확인요청 버튼 */
+  .makeup-btn {
+    margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em;
+    padding: 7px 16px; border-radius: 20px; border: 1px solid var(--gold);
+    background: var(--gold-light); color: #8a6f08; cursor: pointer;
+    font-family: 'Noto Sans KR', sans-serif; transition: all 0.15s; white-space: nowrap;
+  }
+  .makeup-btn:hover:not(:disabled) { background: var(--gold); color: #fff; }
+  .makeup-btn:disabled { opacity: 0.85; cursor: default; background: var(--paper2); color: var(--ink2); border-color: var(--line); }
+  .mk-panel { margin-top: 8px; padding: 12px 14px; background: var(--paper2); border: 1px solid var(--line); border-radius: 3px; }
+  .mk-method-row { font-size: 13px; line-height: 1.7; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .mk-method-row:last-child { border-bottom: none; }
+  /* ═══════════════════════════════════════════════
+     모바일 최적화 (max-width: 768px)
+  ═══════════════════════════════════════════════ */
+  @media (max-width: 768px) {
+    .portal-header { height: 56px; padding: 0 16px; }
+    .portal-header-logo { font-size: 17px; }
+    .portal-user-tag { font-size: 16px; }
+    .logout-btn { font-size: 15px; padding: 8px 14px; }
+    .portal-content { padding: 20px 16px 120px; }
+    .profile-banner { padding: 20px 18px; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+    .profile-actions { width: 100%; }
+    .my-qr-btn, .code-edit-btn { font-size: 15px; padding: 12px 18px; flex: 1; justify-content: center; }
+    .profile-avatar { width: 52px; height: 52px; font-size: 20px; }
+    .profile-name { font-size: 24px; }
+    .profile-cohort { font-size: 16px; }
+    .stats-row { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 20px; }
+    .stat-box { padding: 18px 12px; }
+    .stat-num { font-size: 36px; margin-bottom: 8px; }
+    .stat-label { font-size: 15px; }
+    .rate-bar-wrap { margin-bottom: 24px; }
+    .rate-bar-label { font-size: 15px; }
+    .rate-bar-pct { font-size: 19px; }
+    .rate-bar-track { height: 8px; }
+    .section-title { font-size: 18px; }
+    .timeline { padding-left: 30px; }
+    .tl-item { margin-bottom: 12px; }
+    .tl-dot { width: 12px; height: 12px; left: -24px; top: 18px; }
+    .tl-card { padding: 16px 14px; gap: 10px; flex-direction: column; align-items: stretch; }
+    .tl-date { font-size: 15px; margin-bottom: 5px; }
+    .tl-title { font-size: 17px; white-space: normal; line-height: 1.5; }
+    .tl-meta { font-size: 15px; margin-top: 3px; }
+    .tl-right { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; flex-wrap: wrap; gap: 8px; }
+    .status-chip { font-size: 15px; padding: 7px 15px; }
+    .makeup-btn { font-size: 15px; padding: 11px 18px; margin-top: 0; }
+    .login-wrap { padding: 20px 16px; align-items: flex-start; padding-top: 60px; }
+    .login-emblem { width: 72px; height: 72px; font-size: 30px; margin-bottom: 16px; }
+    .login-title { font-size: 26px; }
+    .login-sub { font-size: 16px; margin-top: 8px; }
+    .login-card { padding: 28px 24px; }
+    .input-label { font-size: 14px; margin-bottom: 12px; }
+    .cohort-input { font-size: 17px; padding: 15px 16px; }
+    .code-input { font-size: 28px; padding: 16px 18px; margin-bottom: 10px; }
+    .input-hint { font-size: 14px; margin-bottom: 28px; }
+    .login-btn { padding: 17px; font-size: 17px; }
+    .login-error { font-size: 15px; margin-top: 16px; padding: 12px 16px; }
+    .code-modal { padding: 24px 20px 20px; }
+    .code-modal-title { font-size: 22px; }
+    .code-modal-desc { font-size: 15px; }
+    .code-field-input { font-size: 22px; padding: 14px 16px; }
+    .code-rule { font-size: 14px; }
+    .code-modal-btn { padding: 15px; font-size: 16px; }
+    * { touch-action: manipulation; }
+    .portal-wrap { -webkit-overflow-scrolling: touch; }
+    .loading-text { font-size: 16px; }
+  }
+  @media (max-width: 360px) {
+    .profile-name { font-size: 21px; }
+    .stat-num { font-size: 30px; }
+    .tl-title { font-size: 16px; }
+    .code-input { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+<!-- 로딩 -->
+<div class="portal-loading" id="portal-loading">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">불러오는 중...</div>
+</div>
+<!-- 로그인 -->
+<div class="login-wrap" id="login-wrap" style="display:none">
+  <div class="login-box">
+    <div class="login-header">
+      <div class="login-emblem">◈</div>
+      <div class="login-title">출결 확인 포털</div>
+      <div class="login-sub">루멘코칭아카데미 · 전문코치 양성과정</div>
+    </div>
+    <div class="login-card">
+      <label class="input-label" for="cohort-select">기수 선택</label>
+      <select class="cohort-input" id="cohort-select">
+        <option value="">불러오는 중...</option>
+      </select>
+      <label class="input-label" for="code-input">접속 코드 입력</label>
+      <input type="text" class="code-input" id="code-input" maxlength="8"
+        placeholder="XXXXXXXX" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="input-hint">본인 기수를 선택하고 8자리 접속 코드를 입력하세요</div>
+      <button class="login-btn" id="login-btn" onclick="doLogin()">확인</button>
+      <div class="login-error" id="login-error"></div>
+    </div>
+    <div class="demo-accounts" id="demo-accounts" hidden>
+      <div class="demo-acc-title">체험용 계정 · 누르면 바로 로그인됩니다</div>
+      <div class="demo-acc-list" id="demo-acc-list"></div>
+    </div>
+    <div class="demo-foot">포트폴리오 데모 · 가상 기관과 가상 데이터로 구성되어 있습니다</div>
+  </div>
+</div>
+<!-- 포털 -->
+<div class="portal-wrap" id="portal-wrap">
+  <header class="portal-header">
+    <div class="portal-header-logo">◈ 출결 확인 포털</div>
+    <div class="portal-header-right">
+      <div class="portal-user-tag">
+        <strong id="header-name"></strong>님
+      </div>
+      <button class="logout-btn" onclick="doLogout()">로그아웃</button>
+    </div>
+  </header>
+  <div class="portal-content">
+    <!-- 프로필 -->
+    <div class="profile-banner">
+      <div class="profile-avatar" id="profile-initial">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="12" cy="8" r="4" fill="currentColor" opacity="0.9"/>
+          <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.9"/>
+        </svg>
+      </div>
+      <div class="profile-info">
+        <div class="profile-name" id="profile-name">-</div>
+        <div class="profile-cohort" id="profile-cohort">전문코치 양성과정</div>
+      </div>
+      <div class="profile-actions">
+        <button class="my-qr-btn" onclick="showMyQr()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+            <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+            <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+            <rect x="14.5" y="14.5" width="2.5" height="2.5" fill="currentColor"/>
+            <rect x="18.5" y="14.5" width="2.5" height="2.5" fill="currentColor"/>
+            <rect x="14.5" y="18.5" width="2.5" height="2.5" fill="currentColor"/>
+            <rect x="18.5" y="18.5" width="2.5" height="2.5" fill="currentColor"/>
+          </svg>
+          내 QR
+        </button>
+        <button class="code-edit-btn" onclick="openCodeModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="10" width="16" height="10" rx="2" stroke="currentColor" stroke-width="2"/>
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          접속코드 변경
+        </button>
+      </div>
+    </div>
+    <!-- 통계 -->
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-num s-present" id="stat-attended">-</div><div class="stat-label">참석</div></div>
+      <div class="stat-box"><div class="stat-num s-absent"  id="stat-absent">-</div><div class="stat-label">불참</div></div>
+      <div class="stat-box"><div class="stat-num s-rate"    id="stat-rate-box">-</div><div class="stat-label">참석률</div></div>
+      <div class="stat-box"><div class="stat-num s-upcoming" id="stat-upcoming">-</div><div class="stat-label">예정</div></div>
+    </div>
+    <!-- 모듈별 수료 현황 -->
+    <div class="module-status-row" id="module-status-row"></div>
+    <!-- 참석률 바 -->
+    <div class="rate-bar-wrap">
+      <div class="rate-bar-head">
+        <span class="rate-bar-label">참석률 현황</span>
+        <span class="rate-bar-pct" id="rate-pct-label">0%</span>
+      </div>
+      <div class="rate-bar-track"><div class="rate-bar-fill" id="rate-bar-fill"></div></div>
+    </div>
+    <!-- 타임라인 -->
+    <div class="section-head">
+      <span class="section-title">전체 교육 출결 현황</span>
+      <span class="section-head-line"></span>
+    </div>
+    <div class="timeline" id="att-timeline">
+      <div class="empty-state"><div class="empty-icon">◷</div><div class="empty-text">불러오는 중...</div></div>
+    </div>
+  </div>
+</div>
+<!-- 접속코드 변경 모달 -->
+<div class="code-modal-overlay" id="code-modal-overlay">
+  <div class="code-modal">
+    <div class="code-modal-title">접속코드 변경</div>
+    <div class="code-modal-desc">기억하기 쉬운 코드로 바꿀 수 있습니다. 변경 후에는 새 코드로 로그인하세요.</div>
+    <div class="code-field">
+      <label class="input-label" for="cur-code">현재 코드</label>
+      <input type="text" class="code-field-input" id="cur-code" maxlength="8"
+        placeholder="현재 8자리" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+    <div class="code-field">
+      <label class="input-label" for="new-code">새 코드</label>
+      <input type="text" class="code-field-input" id="new-code" maxlength="8"
+        placeholder="영문+숫자 8자리" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="code-rule" id="rule-len">· 8자리 (영문/숫자만)</div>
+      <div class="code-rule" id="rule-mix">· 영문과 숫자를 반드시 함께 사용</div>
+    </div>
+    <div class="code-field">
+      <label class="input-label" for="new-code2">새 코드 확인</label>
+      <input type="text" class="code-field-input" id="new-code2" maxlength="8"
+        placeholder="한 번 더 입력" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+    <div class="code-msg" id="code-msg"></div>
+    <div class="code-modal-btns">
+      <button class="code-modal-btn" onclick="closeCodeModal()">취소</button>
+      <button class="code-modal-btn primary" id="code-save-btn" onclick="submitCodeChange()">변경</button>
+    </div>
+  </div>
+</div>
+<!-- 내 QR 전체화면 오버레이 -->
+<div class="qr-overlay" id="qr-overlay" onclick="closeMyQr()">
+  <button class="qr-close-btn" onclick="event.stopPropagation(); closeMyQr()">QR닫기</button>
+  <div class="qr-overlay-name" id="qr-overlay-name"></div>
+  <div class="qr-overlay-box" id="qr-overlay-canvas"></div>
+  <div id="qr-overlay-text" style="color:#fff;font-family:monospace;font-size:13px;letter-spacing:0.03em;opacity:0.85;"></div>
+  <div class="qr-overlay-hint">화면 밝기를 최대로 올려주세요</div>
+</div>
+<div class="portal-footer"></div>
+<script>
+  // 운영 버전은 Apps Script 웹앱 URL로 fetch 한다. 데모는 같은 요청을 브라우저 안의 실행 환경(backend.js)으로 보낸다.
+  let session = null;
+  // ── 순수 정수 연산 기반 요일 계산 (Date 객체 미사용, 시스템 캘린더 비의존) ──
+  function daysFromCivil(y, m, d) {
+    y -= (m <= 2 ? 1 : 0);
+    const era = Math.floor((y >= 0 ? y : y-399) / 400);
+    const yoe = y - era * 400;
+    const doy = Math.floor((153*(m + (m>2?-3:9)) + 2)/5) + d - 1;
+    const doe = yoe*365 + Math.floor(yoe/4) - Math.floor(yoe/100) + doy;
+    return era*146097 + doe - 719468;
+  }
+  function dowFromYMD(y, m, d) {
+    const z = daysFromCivil(y, m, d);
+    return (((z + 4) % 7) + 7) % 7; // 1970-01-01(목=4) 기준, 0=일 ~ 6=토
+  }
+  // ── 공용 API 호출 ──────────────────────────────────────────
+  async function portalApi(action, body) {
+    // [보안 개선] 로그인 때 받은 토큰을 함께 보낸다. 서버는 수강생 ID를 토큰에서 꺼내므로 다른 사람의 정보를 조회할 수 없다.
+    const data = await GAS.call(action, Object.assign({}, body, { token: session && session.token }));
+    if (!data.success) {
+      if (session && /로그인이 필요/.test(data.error || '')) { doLogout(); }
+      throw new Error(data.error || '오류가 발생했습니다.');
+    }
+    return data.data;
+  }
+  // ── 초기화 ──────────────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', function() {
+    try {
+      const saved = sessionStorage.getItem('portal_session');
+      if (saved) {
+        session = JSON.parse(saved);
+        showPortal();
+        loadAttendance();
+        return;
+      }
+    } catch(e) {}
+    hideLoading();
+    showLogin();
+  });
+  function hideLoading() {
+    const el = document.getElementById('portal-loading');
+    el.classList.add('hidden');
+    setTimeout(function() { el.style.display = 'none'; }, 300);
+  }
+  function showLogin() {
+    document.getElementById('login-wrap').style.display = 'flex';
+    loadCohortOptions();
+    loadDemoAccounts();
+  }
+  // 포트폴리오 데모: 상황이 서로 다른 체험용 계정을 보여주고, 누르면 기수와 코드를 채워 로그인한다
+  async function loadDemoAccounts() {
+    try {
+      const res = await GAS.call('demoListAccounts', {});
+      const list = (res && res.data) || [];
+      if (!list.length) return;
+      const box = document.getElementById('demo-acc-list');
+      box.innerHTML = '';
+      list.forEach(function(a) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'demo-acc';
+        b.innerHTML = '<span><span class="who"></span><span class="meta"></span></span><span class="code"></span>';
+        b.querySelector('.who').textContent = a.name + ' · ' + a.cohortName.replace('전문코치 양성과정 ', '');
+        b.querySelector('.meta').textContent = a.note;
+        b.querySelector('.code').textContent = a.code;
+        b.onclick = async function() {
+          if (document.getElementById('cohort-select').options.length < 2) await loadCohortOptions();
+          document.getElementById('cohort-select').value = a.cohortId;
+          document.getElementById('code-input').value = a.code;
+          doLogin();
+        };
+        box.appendChild(b);
+      });
+      document.getElementById('demo-accounts').hidden = false;
+    } catch(e) {}
+  }
+  // 로그인 화면의 기수 목록을 서버에서 불러온다 (기수 + 코드가 모두 일치해야 로그인 성공)
+  async function loadCohortOptions() {
+    const sel = document.getElementById('cohort-select');
+    try {
+      const list = await portalApi('getCohorts', {});
+      const opts = (list || []).map(function(c) {
+        return '<option value="' + c['기수ID'] + '">' + c['기수명'] + '</option>';
+      }).join('');
+      sel.innerHTML = '<option value="">기수를 선택하세요</option>' + opts;
+      // 직전에 선택했던 기수를 기억해 두었다가 자동 선택 (재로그인 편의)
+      const last = localStorage.getItem('portal_last_cohort');
+      if (last) sel.value = last;
+    } catch(e) {
+      sel.innerHTML = '<option value="">기수 목록을 불러오지 못했습니다</option>';
+    }
+  }
+  function showPortal() {
+    document.getElementById('login-wrap').style.display = 'none';
+    document.getElementById('portal-wrap').classList.add('visible');
+    document.getElementById('header-name').textContent = session.name;
+    document.getElementById('profile-name').textContent = session.name;
+    document.getElementById('profile-cohort').textContent = session.cohortName || '전문코치 양성과정';
+  }
+  // ── 내 QR 코드 ───────────────────────────────────────────
+  async function showMyQr() {
+    if (!session) return;
+    // 관리자가 재발급했을 수 있으므로 캐시된 값에 의존하지 않고 매번 서버에서 최신 QR을 다시 조회
+    try {
+      const r = await portalApi('getMyQr', { studentId: session.studentId });
+      if (r.result === 'OK' && r.qrCode) {
+        session.qrCode = r.qrCode;
+        sessionStorage.setItem('portal_session', JSON.stringify(session));
+      }
+    } catch(e) {}
+    if (!session.qrCode) { uiAlert('QR 정보를 불러올 수 없습니다. 새로고침 후 다시 시도하세요.'); return; }
+    document.getElementById('qr-overlay-name').textContent = session.name + ' 님의 QR';
+
+    const canvasEl = document.getElementById('qr-overlay-canvas');
+    canvasEl.innerHTML = '';
+    // 스마트폰은 DPR이 2~4라 240px로 그리면 확대 보간되어 모듈 경계가 뭉개진다.
+    // 실제 픽셀 기준으로 크게 그린 뒤 CSS로 축소 표시해 선명도를 확보한다.
+    const CSS_SIZE = 231;                                   // 21모듈 × 11px = 정수 배수(경계 흐림 방지)
+    const DPR = Math.min(window.devicePixelRatio || 1, 4);
+    new QRCode(canvasEl, {
+      text: session.qrCode,
+      width:  Math.round(CSS_SIZE * DPR),
+      height: Math.round(CSS_SIZE * DPR),
+      correctLevel: QRCode.CorrectLevel.M                   // L→M: 모듈 수는 그대로, 글레어 내성만 향상
+    });
+    Array.prototype.forEach.call(canvasEl.children, function(el) {
+      el.style.width  = CSS_SIZE + 'px';
+      el.style.height = CSS_SIZE + 'px';
+    });
+    document.getElementById('qr-overlay-text').textContent = session.qrCode;
+    document.getElementById('qr-overlay').classList.add('visible');
+  }
+  function closeMyQr() {
+    document.getElementById('qr-overlay').classList.remove('visible');
+  }
+  // ── 접속코드 변경 ────────────────────────────────────────
+  // 규칙: 영문+숫자 조합 8자리. 영문만 또는 숫자만으로 이뤄진 코드는 사용할 수 없다.
+  const CODE_RE_LEN = /^[A-Z0-9]{8}$/;
+  function codeRuleCheck(v) {
+    return {
+      len: CODE_RE_LEN.test(v),
+      mix: /[A-Z]/.test(v) && /[0-9]/.test(v),
+    };
+  }
+  function openCodeModal() {
+    ['cur-code','new-code','new-code2'].forEach(function(id) { document.getElementById(id).value = ''; });
+    setCodeMsg('', '');
+    updateCodeRules();
+    document.getElementById('code-modal-overlay').classList.add('visible');
+    setTimeout(function() { document.getElementById('cur-code').focus(); }, 100);
+  }
+  function closeCodeModal() {
+    document.getElementById('code-modal-overlay').classList.remove('visible');
+  }
+  document.getElementById('code-modal-overlay').addEventListener('click', function(e) {
+    if (e.target === this) closeCodeModal();
+  });
+  // 세 입력창 모두 영문 대문자/숫자만 허용하도록 실시간 정리
+  ['cur-code','new-code','new-code2'].forEach(function(id) {
+    const el = document.getElementById(id);
+    el.addEventListener('input', function() {
+      this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      setCodeMsg('', '');
+      updateCodeRules();
+    });
+    el.addEventListener('keydown', function(e) { if (e.key === 'Enter') submitCodeChange(); });
+  });
+  function updateCodeRules() {
+    const v = document.getElementById('new-code').value;
+    const r = codeRuleCheck(v);
+    const lenEl = document.getElementById('rule-len');
+    const mixEl = document.getElementById('rule-mix');
+    lenEl.className = 'code-rule' + (v ? (r.len ? ' ok' : ' bad') : '');
+    lenEl.textContent = (v && r.len ? '✓' : '·') + ' 8자리 (영문/숫자만)';
+    mixEl.className = 'code-rule' + (v ? (r.mix ? ' ok' : ' bad') : '');
+    mixEl.textContent = (v && r.mix ? '✓' : '·') + ' 영문과 숫자를 반드시 함께 사용';
+  }
+  function setCodeMsg(msg, type) {
+    const el = document.getElementById('code-msg');
+    el.textContent = msg || '';
+    el.className = 'code-msg' + (msg ? (type === 'ok' ? ' ok' : ' err') : '');
+  }
+  async function submitCodeChange() {
+    const cur  = document.getElementById('cur-code').value.trim();
+    const next = document.getElementById('new-code').value.trim();
+    const next2 = document.getElementById('new-code2').value.trim();
+    if (!cur)  { setCodeMsg('현재 코드를 입력하세요.', 'err'); return; }
+    const r = codeRuleCheck(next);
+    if (!r.len) { setCodeMsg('새 코드는 영문/숫자 8자리여야 합니다.', 'err'); return; }
+    if (!r.mix) { setCodeMsg('영문과 숫자를 반드시 함께 사용해야 합니다.', 'err'); return; }
+    if (next !== next2) { setCodeMsg('새 코드 확인이 일치하지 않습니다.', 'err'); return; }
+    if (next === cur)   { setCodeMsg('현재 코드와 다른 코드를 입력하세요.', 'err'); return; }
+    const btn = document.getElementById('code-save-btn');
+    btn.disabled = true; btn.textContent = '변경 중...';
+    try {
+      const result = await portalApi('changeAccessCode', {
+        studentId: session.studentId, cohortId: session.cohortId,
+        currentCode: cur, newCode: next,
+      });
+      if (result.result !== 'OK') { setCodeMsg(result.message || '변경에 실패했습니다.', 'err'); return; }
+      setCodeMsg('접속코드가 변경되었습니다. 다음 로그인부터 새 코드를 사용하세요.', 'ok');
+      setTimeout(closeCodeModal, 1600);
+    } catch(e) {
+      setCodeMsg('서버 연결에 실패했습니다. 잠시 후 다시 시도하세요.', 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = '변경';
+    }
+  }
+  // ── 로그인 ──────────────────────────────────────────────
+  document.getElementById('code-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doLogin();
+  });
+  document.getElementById('code-input').addEventListener('input', function() {
+    this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    document.getElementById('login-error').style.display = 'none';
+  });
+  document.getElementById('cohort-select').addEventListener('change', function() {
+    document.getElementById('login-error').style.display = 'none';
+  });
+  async function doLogin() {
+    const cohortId = document.getElementById('cohort-select').value;
+    const code = document.getElementById('code-input').value.trim();
+    if (!cohortId) { showLoginError('기수를 선택하세요.'); return; }
+    if (!code || code.length < 4) { showLoginError('접속 코드를 올바르게 입력하세요.'); return; }
+    const btn = document.getElementById('login-btn');
+    btn.classList.add('loading'); btn.disabled = true; btn.textContent = '확인 중...';
+    try {
+      const result = await portalApi('portalLogin', { accessCode: code, cohortId: cohortId });
+      if (result.result !== 'OK') { showLoginError(result.message || '기수 또는 접속코드가 올바르지 않습니다.'); return; }
+      localStorage.setItem('portal_last_cohort', cohortId);
+      session = result;
+      sessionStorage.setItem('portal_session', JSON.stringify(session));
+      showPortal();
+      loadAttendance();
+    } catch(e) { showLoginError('서버 연결에 실패했습니다. 잠시 후 다시 시도하세요.'); }
+    finally { btn.classList.remove('loading'); btn.disabled = false; btn.textContent = '확인'; }
+  }
+  function showLoginError(msg) {
+    const el = document.getElementById('login-error');
+    el.textContent = msg; el.style.display = 'block';
+  }
+  function doLogout() {
+    sessionStorage.removeItem('portal_session');
+    session = null;
+    document.getElementById('portal-wrap').classList.remove('visible');
+    document.getElementById('code-input').value = '';
+    document.getElementById('login-error').style.display = 'none';
+    showLogin();
+  }
+  // ── 출결 데이터 ─────────────────────────────────────────
+  async function loadAttendance() {
+    hideLoading();
+    try {
+      const data = await portalApi('getMyAttendance', { studentId: session.studentId, cohortId: session.cohortId });
+      renderStats(data.summary);
+      renderModuleStatus(data.moduleStatus);
+      renderTimeline(data.schedules);
+    } catch(e) {
+      document.getElementById('att-timeline').innerHTML =
+        '<div class="empty-state"><div class="empty-icon">⚠</div><div class="empty-text">데이터를 불러오지 못했습니다.<br>새로고침 후 다시 시도하세요.</div></div>';
+    }
+  }
+  function renderStats(s) {
+    document.getElementById('stat-attended').textContent = s.attended;
+    document.getElementById('stat-absent').textContent   = s.absent;
+    document.getElementById('stat-rate-box').textContent = s.rate + '%';
+    document.getElementById('stat-upcoming').textContent = s.upcoming;
+    document.getElementById('rate-pct-label').textContent = s.rate + '%';
+    setTimeout(function() { document.getElementById('rate-bar-fill').style.width = s.rate + '%'; }, 100);
+  }
+  function renderModuleStatus(moduleStatus) {
+    const row = document.getElementById('module-status-row');
+    if (!row) return;
+    if (!moduleStatus || !moduleStatus.length) { row.innerHTML = ''; return; }
+    row.innerHTML = moduleStatus.map(function(m) {
+      let cls = 'before';
+      if (m.status === '미처리') cls = 'pending';
+      else if (m.status === '수료') cls = 'done';
+      else if (m.status === '미수료') cls = 'notdone';
+      const shown = m.status === '미처리' ? '확인 중' : m.status;
+      return '<div class="module-badge"><div class="m-label">' + m.label + '</div><div class="m-status ' + cls + '">[' + shown + ']</div></div>';
+    }).join('');
+  }
+  function renderTimeline(schedules) {
+    const container = document.getElementById('att-timeline');
+    if (!schedules || !schedules.length) {
+      container.innerHTML = '<div class="empty-state"><div class="empty-icon">◷</div><div class="empty-text">등록된 교육 일정이 없습니다</div></div>';
+      return;
+    }
+    const DOW = ['일','월','화','수','목','금','토'];
+    const sorted = schedules.slice().sort(function(a,b) { return (a.date||'').localeCompare(b.date||''); });
+    container.innerHTML = sorted.map(function(s, i) {
+      const d = s.date || '';
+      let dateStr = d, dowStr = '';
+      if (d.length >= 10) {
+        const y = parseInt(d.slice(0,4)), mo = parseInt(d.slice(5,7)), dy = parseInt(d.slice(8,10));
+        const dow = dowFromYMD(y, mo, dy); // 순수 정수 연산 (Date 객체 미사용)
+        dowStr = '(' + DOW[dow] + ')';
+        dateStr = mo + '.' + String(dy).padStart(2,'0') + ' ' + dowStr;
+      }
+      const todayMark = s.isToday ? '<span class="today-mark"> · 오늘</span>' : '';
+      let statusChip = '', dotCls = '', cardCls = '';
+      if (s.isToday && s.status === '참석') {
+        statusChip = '<span class="status-chip chip-present">오늘 출석</span>'; dotCls = 'present'; cardCls = 'today-card';
+      } else if (s.isToday) {
+        statusChip = '<span class="status-chip chip-today">오늘</span>'; dotCls = 'today'; cardCls = 'today-card';
+      } else if (!s.isPast) {
+        statusChip = '<span class="status-chip chip-upcoming">예정</span>'; dotCls = 'upcoming'; cardCls = 'upcoming-card';
+      } else if (s.status === '참석') {
+        statusChip = '<span class="status-chip chip-present">참석</span>'; dotCls = 'present';
+      } else {
+        statusChip = '<span class="status-chip chip-absent">불참</span>'; dotCls = 'absent';
+      }
+      // 불참 건에 대해서만 보강확인요청 버튼 노출
+      let makeupHtml = '';
+      let mkPanelHtml = '';
+      if (dotCls === 'absent') {
+        if (s.makeupStatus === '대기') {
+          makeupHtml = '<button class="makeup-btn" disabled>요청됨(대기중)</button>';
+        } else if (s.makeupStatus === '승인') {
+          makeupHtml = '<span class="status-chip chip-present" style="margin-top:6px;">보강인정</span>';
+        } else {
+          makeupHtml = '<button class="makeup-btn" onclick="submitMakeupRequest(\'' + s.scheduleId + '\', this)">보강확인요청</button>';
+        }
+        // 보강 방법 안내 버튼 및 상세 패널
+        const methods = s.makeupMethods || [];
+        makeupHtml += '<button class="makeup-btn" onclick="toggleMakeupInfo(\'' + s.scheduleId + '\')" style="margin-top:6px;">보강 방법</button>';
+        let panelBody = '';
+        if (methods.indexOf('ONLINE') > -1) {
+          panelBody += '<div class="mk-method-row"><b>온라인 강의 수강</b></div>';
+        }
+        if (methods.indexOf('OPEN') > -1) {
+          panelBody += '<div class="mk-method-row"><b>공개과정 수강</b> — 관리자에게 별도 문의</div>';
+        }
+        if (methods.indexOf('NEXT') > -1) {
+          if (s.makeupLinked) {
+            const L = s.makeupLinked;
+            panelBody += '<div class="mk-method-row"><b>차기 기수 수강</b><br>'
+              + (L.cohortName ? L.cohortName + ' · ' : '') + L.date + ' ' + L.title + '<br>'
+              + L.startTime + '–' + L.endTime + (L.place ? ' · ' + L.place : '') + (L.instructors ? ' · 강사 ' + L.instructors : '')
+              + '<br><button class="makeup-btn" style="margin-top:6px;" onclick="submitMakeupEnroll(\'' + s.scheduleId + '\', \'' + L.scheduleId + '\', this)">보강 수강 신청</button>'
+              + '</div>';
+          } else {
+            panelBody += '<div class="mk-method-row"><b>차기 기수 수강</b> — 관리자가 아직 보강 일정을 지정하지 않았습니다.</div>';
+          }
+        }
+        // 기타: [기타] 라벨 없이 관리자가 입력한 안내 문구만 그대로 노출
+        if (methods.indexOf('ETC') > -1 && s.makeupEtc) {
+          const etcSafe = String(s.makeupEtc).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+          panelBody += '<div class="mk-method-row">' + etcSafe + '</div>';
+        }
+        if (!panelBody) {
+          panelBody = '<div class="text-sm">아직 안내된 보강 방법이 없습니다. 관리자에게 문의해주세요.</div>';
+        }
+        mkPanelHtml = '<div class="mk-panel" id="mk-panel-' + s.scheduleId + '" style="display:none;">' + panelBody + '</div>';
+      }
+      const place = s.place ? ' · ' + s.place : '';
+      const timeRange = (s.startTime && s.endTime) ? s.startTime + '–' + s.endTime : '';
+      const instr = s.instructors ? ' · 강사 ' + s.instructors : '';
+      const materialsChips = s.materials
+        ? s.materials.split(',').map(function(m){return m.trim();}).filter(Boolean)
+            .map(function(m){return '<span style="display:inline-block;background:var(--paper2);color:var(--ink2);border:1px solid var(--line);border-radius:12px;padding:2px 9px;font-size:12px;font-weight:700;margin-right:4px;">'+m+'</span>';}).join('')
+        : '';
+      return '<div class="tl-item" style="animation-delay:' + (i*0.04) + 's">'
+        + '<div class="tl-dot ' + dotCls + '"></div>'
+        + '<div class="tl-card ' + cardCls + '">'
+        +   '<div class="tl-left">'
+        +     '<div class="tl-date">' + dateStr + todayMark + '</div>'
+        +     '<div class="tl-title">' + s.title + '</div>'
+        +     '<div class="tl-meta">' + timeRange + place + instr + '</div>'
+        +     (materialsChips ? '<div style="margin-top:6px;">' + materialsChips + '</div>' : '')
+        +   '</div>'
+        +   '<div class="tl-right">' + statusChip + makeupHtml + '</div>'
+        + '</div>' + mkPanelHtml + '</div>';
+    }).join('');
+  }
+  // ── 보강인정 요청 ───────────────────────────────────────
+  async function submitMakeupRequest(scheduleId, btnEl) {
+    if (!await uiConfirm('보강 확인 요청을 전달하시겠습니까?')) return;
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '요청 중...'; }
+    try {
+      const result = await portalApi('requestMakeup', {
+        studentId: session.studentId, cohortId: session.cohortId, scheduleId,
+      });
+      if (result.result === 'DUP') {
+        uiAlert(result.message);
+      } else if (result.result === 'OK') {
+        uiAlert('보강확인 요청이 접수되었습니다. 관리자 확인 후 반영됩니다.');
+      } else {
+        uiAlert(result.message || '요청 처리 중 오류가 발생했습니다.');
+      }
+      loadAttendance(); // 상태 갱신 (요청됨/승인/거절 표시 반영)
+    } catch(e) {
+      uiAlert('요청 실패: ' + e.message);
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '보강확인요청'; }
+    }
+  }
+  // ── 보강 방법 패널 토글 ─────────────────────────────────
+  function toggleMakeupInfo(scheduleId) {
+    const panel = document.getElementById('mk-panel-' + scheduleId);
+    if (!panel) return;
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  }
+  // ── 보강 수강 신청 (차기 기수 특정 세션으로 신청) ─────────
+  async function submitMakeupEnroll(scheduleId, linkedScheduleId, btnEl) {
+    if (!await uiConfirm('해당 차기 기수 일정으로 보강 수강을 신청하시겠습니까?')) return;
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '신청 중...'; }
+    try {
+      const result = await portalApi('requestMakeupEnroll', {
+        studentId: session.studentId, cohortId: session.cohortId, scheduleId, linkedScheduleId,
+      });
+      if (result.result === 'DUP') {
+        uiAlert(result.message);
+      } else if (result.result === 'OK') {
+        uiAlert('보강 수강신청이 접수되었습니다. 관리자 확인 후 안내드립니다.');
+      } else {
+        uiAlert(result.message || '신청 처리 중 오류가 발생했습니다.');
+      }
+    } catch(e) {
+      uiAlert('신청 실패: ' + e.message);
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '보강 수강 신청'; }
+    }
+  }
+</script>
+</body>
+</html>

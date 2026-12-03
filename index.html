@@ -1,0 +1,3384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="전문코치 양성과정의 출결·보강·수료를 관리하는 LMS 포트폴리오 데모 (가상 기관·가상 데이터)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="코치 양성과정 LMS · 포트폴리오 데모">
+<meta property="og:description" content="Google Apps Script + Google Sheets 기반 출결·보강·수료 관리 시스템. 관리자 화면과 학습자 모바일 포털을 직접 사용해 볼 수 있습니다.">
+<script>window.DEMO_FILE_PREVIEW = false; /* 일반 웹 호스팅: 파일을 실제로 저장 */</script>
+<title>코치 양성과정 LMS</title>
+<meta name="theme-color" content="#1a1916">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="demo-ui.js"></script>
+<script src="backend.js"></script>
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --surface2: #f0efe9;
+    --border: #e0ddd4;
+    --border2: #ccc9be;
+    --text1: #1a1916;
+    --text2: #5a5850;
+    --text3: #9a9488;
+    --accent: #2c5f8a;
+    --accent-light: #e8f0f8;
+    --accent2: #5a8a2c;
+    --accent2-light: #eef5e8;
+    --danger: #8a2c2c;
+    --danger-light: #f8e8e8;
+    --warn: #8a6b2c;
+    --warn-light: #f8f2e8;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 8px rgba(0,0,0,0.04);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    background: var(--bg);
+    color: var(--text1);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  /* ── Layout ── */
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 220px; min-height: 100vh; background: var(--text1);
+    position: fixed; top: 0; left: 0; bottom: 0;
+    display: flex; flex-direction: column; z-index: 100;
+    overflow-y: auto;
+  }
+  .sidebar-logo {
+    padding: 24px 20px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .sidebar-logo .logo-text {
+    font-size: 13px; font-weight: 700; color: #fff;
+    letter-spacing: 0.02em; line-height: 1.4;
+  }
+  .sidebar-logo .logo-sub { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 2px; }
+  .nav-section { padding: 16px 12px 8px; }
+  .nav-label { font-size: 10px; color: rgba(255,255,255,0.3); letter-spacing: 0.08em; font-weight: 600; padding: 0 8px; margin-bottom: 6px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px; border-radius: var(--radius-sm);
+    color: rgba(255,255,255,0.55); font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s; margin-bottom: 2px;
+  }
+  .nav-item:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.9); }
+  .nav-item.active { background: rgba(255,255,255,0.12); color: #fff; }
+  .nav-item .icon { font-size: 16px; width: 20px; text-align: center; }
+  .sidebar-bottom {
+    margin-top: auto; padding: 16px 12px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+  .api-status {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; border-radius: var(--radius-sm);
+    background: rgba(255,255,255,0.06); font-size: 12px; color: rgba(255,255,255,0.5);
+    cursor: pointer;
+  }
+  .api-dot { width: 7px; height: 7px; border-radius: 50%; background: #888; flex-shrink: 0; }
+  .api-dot.ok { background: #4caf50; }
+  .api-dot.error { background: #f44336; }
+  .main { margin-left: 220px; flex: 1; }
+  .topbar {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 0 28px; height: 56px; display: flex; align-items: center;
+    justify-content: space-between; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 50; gap: 12px;
+  }
+  .topbar-title { font-size: 15px; font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .cohort-select {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 6px 12px;
+    font-size: 13px; font-family: inherit; color: var(--text1);
+    cursor: pointer; font-weight: 500;
+  }
+  .content { padding: 28px; }
+  .page { display: none; }
+  .page.active { display: block; }
+  /* ── Cards & Stats ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .stat-label { font-size: 11px; font-weight: 600; color: var(--text3); letter-spacing: 0.05em; margin-bottom: 6px; }
+  .stat-value { font-size: 28px; font-weight: 700; color: var(--text1); line-height: 1; }
+  .stat-value.blue { color: var(--accent); }
+  .stat-value.green { color: var(--accent2); }
+  .stat-value.red { color: var(--danger); }
+  .stat-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .card-header {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface2);
+  }
+  .card-title { font-size: 14px; font-weight: 600; }
+  .card-body { padding: 20px; }
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    background: var(--surface2); font-weight: 600; font-size: 12px;
+    color: var(--text2); padding: 10px 14px; text-align: left;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--text1); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg); }
+  .mono { font-family: 'DM Mono', monospace; font-size: 11px; }
+  /* ── Badge ── */
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 20px;
+    font-size: 11px; font-weight: 600;
+  }
+  .badge-green { background: var(--accent2-light); color: #3a6a1c; }
+  .badge-blue { background: var(--accent-light); color: #1c4a6a; }
+  .badge-red { background: var(--danger-light); color: #6a1c1c; }
+  .badge-gray { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+  .badge-warn { background: var(--warn-light); color: #5a4a1c; }
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-size: 13px; font-weight: 500; font-family: inherit;
+    cursor: pointer; border: 1px solid var(--border); transition: all 0.15s;
+    background: var(--surface); color: var(--text1); text-decoration: none;
+  }
+  .btn:hover { background: var(--surface2); border-color: var(--border2); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: #245077; border-color: #245077; }
+  .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .btn-danger:hover { background: #6a1c1c; }
+  .btn-success { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  .btn-success:hover { background: #3a6a1c; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  /* ── Form ── */
+  .form-grid { display: grid; gap: 14px; }
+  .form-grid-2 { grid-template-columns: 1fr 1fr; }
+  .form-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .form-group { display: flex; flex-direction: column; gap: 5px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--text2); }
+  .form-control {
+    padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); font-size: 13px; font-family: inherit;
+    color: var(--text1); background: var(--surface); transition: border-color 0.15s;
+  }
+  .form-control:focus { outline: none; border-color: var(--accent); }
+  select.form-control { cursor: pointer; }
+  /* ── Modal ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.45); z-index: 200;
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: var(--radius);
+    box-shadow: 0 8px 40px rgba(0,0,0,0.2); width: 90%; max-width: 520px;
+    max-height: 90vh; overflow-y: auto; animation: modalIn 0.2s ease;
+  }
+  @keyframes modalIn { from { opacity:0; transform:scale(0.96) translateY(-8px); } to { opacity:1; transform:scale(1) translateY(0); } }
+  .modal-header {
+    padding: 20px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .modal-title { font-size: 15px; font-weight: 600; }
+  .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text3); line-height: 1; padding: 0 4px; }
+  .modal-body { padding: 24px; }
+  .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; }
+  /* ── Toast ── */
+  .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 300; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    padding: 12px 18px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15); animation: toastIn 0.2s ease;
+    max-width: 320px;
+  }
+  @keyframes toastIn { from { opacity:0; transform: translateX(12px); } to { opacity:1; transform: translateX(0); } }
+  .toast-success { background: var(--accent2); color: #fff; }
+  .toast-error { background: var(--danger); color: #fff; }
+  .toast-info { background: var(--accent); color: #fff; }
+  .toast-warn { background: var(--warn); color: #fff; }
+  /* ── Empty / Loading ── */
+  .empty { text-align: center; padding: 48px 20px; color: var(--text3); }
+  .empty-icon { font-size: 36px; margin-bottom: 10px; }
+  .empty-text { font-size: 14px; }
+  .loading { text-align: center; padding: 32px; color: var(--text3); font-size: 13px; }
+  /* ── Schedule Timeline ── */
+  .schedule-list { display: flex; flex-direction: column; gap: 10px; }
+  .schedule-item {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 14px 16px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--surface); position: relative;
+  }
+  .schedule-date-badge {
+    min-width: 52px; text-align: center; background: var(--text1);
+    color: #fff; border-radius: var(--radius-sm); padding: 6px 4px;
+  }
+  .schedule-date-badge.sat { background: #2c5f8a; }
+  .schedule-date-badge.sun { background: var(--danger); }
+  .schedule-date-badge.today-badge { background: var(--accent2); }
+  .schedule-date-badge .sday { font-size: 16px; font-weight: 700; line-height: 1; }
+  .schedule-date-badge .smon { font-size: 10px; font-weight: 600; opacity: 0.8; }
+  .schedule-date-badge .sdow { font-size: 10px; font-weight: 600; opacity: 0.7; margin-top: 2px; }
+  .schedule-info { flex: 1; }
+  .schedule-title { font-size: 14px; font-weight: 600; }
+  .schedule-meta { font-size: 12px; color: var(--text3); margin-top: 3px; }
+  .schedule-today { border-left: 3px solid var(--accent2); }
+  /* ── Settings ── */
+  .settings-block { margin-bottom: 28px; }
+  .settings-title { font-size: 13px; font-weight: 600; color: var(--text2); margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .api-url-row { display: flex; gap: 8px; align-items: flex-start; }
+  /* ── Tab ── */
+  .tab-bar { display: flex; gap: 2px; border-bottom: 2px solid var(--border); margin-bottom: 20px; }
+  .tab-btn {
+    padding: 9px 18px; font-size: 13px; font-weight: 500; cursor: pointer;
+    border: none; background: none; color: var(--text3);
+    border-bottom: 2px solid transparent; margin-bottom: -2px; font-family: inherit;
+    transition: all 0.15s;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  /* 대표코치(화면 뷰어) 모드: 편집성 요소를 모두 숨긴다 */
+  .viewer-mode .edit-only { display: none !important; }
+  .viewer-mode #module-config-rows input { pointer-events: none; background: #f1f3f8; }
+  /* 대상자별 출결 — 학습자 화면과 동일한 형태의 일정 타임라인 */
+  #att-student-timeline { position: relative; padding-left: 22px; }
+  #att-student-timeline::before { content:""; position:absolute; left:7px; top:4px; bottom:4px; width:2px; background:var(--border); }
+  .sv-item { position: relative; margin-bottom: 12px; }
+  .sv-dot { position:absolute; left:-19px; top:16px; width:12px; height:12px; border-radius:50%; background:#9aa3b2; border:2px solid var(--card-bg,#fff); }
+  .sv-dot.today{ background:#f0a500; } .sv-dot.upcoming{ background:#5b6478; }
+  .sv-dot.present{ background:#2e9e5b; } .sv-dot.absent{ background:#e04b4b; }
+  .sv-card { display:flex; align-items:center; justify-content:space-between; gap:12px;
+    background:var(--card-bg,#fff); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .sv-date { font-size:13px; font-weight:700; color:var(--text2,#26304a); }
+  .sv-today { color:#f0a500; font-weight:700; }
+  .sv-title { font-size:15px; font-weight:700; margin-top:2px; color:var(--text,#1a2036); }
+  .sv-meta { font-size:12px; color:var(--text3,#6b7280); margin-top:3px; }
+  .sv-chip { display:inline-block; padding:4px 12px; border-radius:14px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .sv-chip-present { background:#e6f5ec; color:#1f7a44; }
+  .sv-chip-absent  { background:#fdeaea; color:#b3261e; }
+  .sv-chip-today   { background:#fff3d6; color:#9a6a00; }
+  .sv-chip-upcoming{ background:#eef1f6; color:#4a5468; }
+  .divider { height: 1px; background: var(--border); margin: 20px 0; }
+  .text-sm { font-size: 12px; color: var(--text3); }
+  .mt-12 { margin-top: 12px; }
+  .mt-16 { margin-top: 16px; }
+  .mt-20 { margin-top: 20px; }
+  .mb-12 { margin-bottom: 12px; }
+  .bulk-student-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 4px;
+    border-bottom: 1px solid var(--border); cursor: pointer;
+  }
+  .bulk-student-row:last-child { border-bottom: none; }
+  /* 수강생 목록 테이블: 휴대폰↔기수, 기수↔상태, 등록일↔관리 간격 좁힘 */
+  .students-table td, .students-table th { padding: 10px 8px; }
+  .students-table td:nth-child(2), .students-table th:nth-child(2) { padding-right: 6px; }
+  .students-table td:nth-child(3), .students-table th:nth-child(3) { padding-left: 6px; padding-right: 6px; }
+  .students-table td:nth-child(4), .students-table th:nth-child(4) { padding-left: 6px; }
+  .students-table td:nth-child(5), .students-table th:nth-child(5) { padding-right: 6px; }
+  .students-table td:nth-child(6), .students-table th:nth-child(6) { padding-left: 6px; }
+  .module-chk-label { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:600; color:var(--text2); background:var(--surface2); border:1px solid var(--border); border-radius:4px; padding:3px 6px; cursor:pointer; }
+  /* QR 코드 표시: 확대 시 모듈 경계가 뭉개지지 않도록 보간을 끈다 */
+  #qr-modal-canvas canvas, #qr-modal-canvas img {
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+  }
+  /* QR 스캔 대기창 (input이 아닌 표시 전용 박스 — 한글 IME가 조합할 대상 자체를 없앤다) */
+  #qr-scan-input {
+    font-size: 20px; padding: 18px; text-align: center; min-height: 60px;
+    letter-spacing: 0.1em; font-family: 'DM Mono', monospace; font-weight: 500;
+    user-select: none; word-break: break-all;
+  }
+
+  /* ═════════ 포트폴리오 데모 추가 스타일 ═════════ */
+  :root { color-scheme: light; --dui-accent: var(--accent); --ribbon: #1f3a52; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 60; background: var(--surface); }
+  .demo-ribbon {
+    display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+    background: var(--ribbon); color: rgba(255,255,255,0.86); font-size: 12.5px;
+    padding: 9px 28px;
+  }
+  .demo-chip { font-family: 'DM Mono', monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em;
+    background: rgba(255,255,255,0.14); color: #fff; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+  .demo-text { flex: 1; min-width: 220px; }
+  .demo-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .demo-actions button { font: inherit; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer;
+    background: transparent; border: 1px solid rgba(255,255,255,0.32); border-radius: 999px; padding: 4px 12px; }
+  .demo-actions button:hover { background: rgba(255,255,255,0.12); }
+  .demo-actions button.solid { background: #fff; color: var(--ribbon); border-color: #fff; }
+  .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .menu-btn { display: none; font: inherit; font-size: 18px; line-height: 1; background: none; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer; color: var(--text1); }
+  .nav-backdrop { display: none; }
+  .dash-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .btn-group .form-control { max-width: 100%; }
+  button:focus-visible, .nav-item:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 학습자 포털 미리보기 (휴대폰 프레임) */
+  .phone-overlay { position: fixed; inset: 0; z-index: 400; background: rgba(16,20,26,0.9); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; gap: 36px; padding: 24px; }
+  .phone-overlay[hidden] { display: none !important; }
+  .phone-side { max-width: 280px; color: rgba(255,255,255,0.85); font-size: 13px; line-height: 1.7; display: flex; flex-direction: column; gap: 12px; }
+  .phone-side .phone-title { font-size: 20px; font-weight: 700; color: #fff; }
+  .phone-side .btn { align-self: flex-start; }
+  .phone-frame { width: 390px; height: min(800px, calc(100vh - 48px)); border-radius: 44px; background: #0d0d0f;
+    padding: 12px; box-shadow: 0 30px 80px rgba(0,0,0,0.45); flex-shrink: 0; }
+  .phone-frame iframe { width: 100%; height: 100%; border: 0; border-radius: 34px; background: #f7f4ee; display: block; }
+  /* 구현 소개 페이지 */
+  .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .about-lead { font-size: 15px; line-height: 1.8; color: var(--text2); max-width: 70ch; }
+  .about-lead b { color: var(--text1); }
+  .arch { display: grid; grid-template-columns: 1fr auto 1.2fr auto 1fr; align-items: stretch; gap: 10px; margin: 6px 0 4px; }
+  .arch-col { display: flex; flex-direction: column; gap: 8px; }
+  .arch-box { border: 1px solid var(--border2); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); font-size: 12.5px; line-height: 1.55; }
+  .arch-box b { display: block; font-size: 13px; color: var(--text1); }
+  .arch-box.core { border-color: var(--accent); background: var(--accent-light); }
+  .arch-box.data { border-color: var(--accent2); background: var(--accent2-light); }
+  .arch-arrow { align-self: center; color: var(--text3); font-size: 18px; }
+  .arch-note { font-size: 12px; color: var(--text3); margin-top: 8px; }
+  .feature-list { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text2); }
+  .feature-list b { color: var(--text1); }
+  .decision { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text2); line-height: 1.7; }
+  .decision:last-child { border-bottom: none; padding-bottom: 0; }
+  .decision .q { font-weight: 700; color: var(--text1); }
+  .decision .tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; padding: 1px 7px; border-radius: 4px; margin-right: 6px; }
+  .tag-fix { background: var(--danger-light); color: var(--danger); }
+  .tag-design { background: var(--accent-light); color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); }
+  .outbox-item { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+  .outbox-item:last-child { border-bottom: none; }
+  .outbox-item pre { white-space: pre-wrap; font-family: inherit; color: var(--text2); margin-top: 4px; }
+  /* ── 태블릿·휴대폰 ── */
+  @media (max-width: 960px) {
+    .sidebar { transform: translateX(-100%); transition: transform 0.22s ease; padding-top: env(safe-area-inset-top, 0px); }
+    .sidebar.open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,0.35); }
+    .nav-backdrop.open { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 90; }
+    .main { margin-left: 0; }
+    .menu-btn { display: inline-flex; }
+    .content { padding: 18px max(16px, env(safe-area-inset-right, 0px)) 18px max(16px, env(safe-area-inset-left, 0px)); }
+    .topbar { padding: 0 16px; }
+    .demo-ribbon { padding: 9px 16px; }
+    .dash-2col, .about-grid { grid-template-columns: 1fr; }
+    .arch { grid-template-columns: 1fr; }
+    .arch-arrow { transform: rotate(90deg); justify-self: center; }
+  }
+  @media (max-width: 640px) {
+    .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
+    .topbar-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #admin-name-badge { display: none; }
+    .cohort-select { max-width: 150px; }
+    .btn-portal { display: none; }
+    .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat-grid .stat-card:first-child { grid-column: 1 / -1; }
+    .stat-value { font-size: 22px; }
+    .schedule-item { flex-wrap: wrap; }
+    .schedule-item > .btn-group { width: 100%; }
+    .modal { width: 94%; }
+    .toast-container { left: 16px; right: 16px; bottom: 16px; }
+    .toast { max-width: none; }
+    .phone-overlay { padding: 0; }
+    .phone-side { display: none; }
+    .phone-frame { width: 100%; height: 100%; border-radius: 0; padding: 0; }
+    .phone-frame iframe { border-radius: 0; }
+    .phone-close-mobile { display: inline-flex !important; }
+  }
+  .phone-close-mobile { display: none !important; position: fixed; z-index: 410; right: max(12px, env(safe-area-inset-right, 0px));
+    top: calc(env(safe-area-inset-top, 0px) + 10px); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<!-- ── 관리자 로그인 화면 ── -->
+<div id="admin-login-screen" style="position:fixed;inset:0;background:var(--bg);z-index:1000;display:none;align-items:center;justify-content:center;">
+  <div style="width:100%;max-width:420px;padding:0 24px;">
+    <div style="text-align:center;margin-bottom:24px;">
+      <div style="font-size:28px;margin-bottom:10px;">◈</div>
+      <div style="font-size:17px;font-weight:700;color:var(--text1);">전문코치 양성과정<br>출결 관리 시스템</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:5px;">관리자 전용</div>
+    </div>
+    <div class="card" style="max-height:80vh;display:flex;flex-direction:column;">
+      <div class="card-header" style="flex-shrink:0;"><span class="card-title">관리자 로그인</span></div>
+      <div class="card-body" style="overflow-y:auto;flex:1;">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Apps Script URL</label>
+            <input type="text" class="form-control" id="admin-api-url"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              style="font-size:11px;">
+          </div>
+          <div class="form-group">
+            <label class="form-label">관리자 이름</label>
+            <input type="text" class="form-control" id="admin-name-input" placeholder="이름 입력"
+              onkeydown="if(event.key==='Enter')adminRequestOtp()">
+          </div>
+          <div>
+            <button class="btn btn-primary" id="otp-request-btn" onclick="adminRequestOtp()" style="width:100%">인증 코드 받기</button>
+          </div>
+          <div id="otp-row" style="display:none;">
+            <div class="form-group">
+              <label class="form-label">인증 코드 (이메일로 발송된 4자리)</label>
+              <input type="text" class="form-control" id="admin-otp-input"
+                maxlength="4" placeholder="0000"
+                style="font-size:24px;text-align:center;letter-spacing:0.2em;"
+                onkeydown="if(event.key==='Enter')adminVerifyOtp()">
+            </div>
+            <button class="btn btn-primary" id="otp-verify-btn" onclick="adminVerifyOtp()" style="width:100%;margin-top:8px;">로그인</button>
+          </div>
+        </div>
+        <div id="login-msg" style="display:none;font-size:12px;margin-top:12px;text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- ── 앱 본체 ── -->
+<div id="app-screen" style="display:none;min-height:100vh;width:100%;">
+<div class="layout">
+  <!-- Sidebar -->
+  <div class="nav-backdrop" id="nav-backdrop" onclick="closeSidebar()"></div>
+  <nav class="sidebar" id="sidebar" aria-label="주 메뉴">
+    <div class="sidebar-logo">
+      <div class="logo-text">루멘코칭아카데미<br>출결 관리 시스템</div>
+      <div class="logo-sub">Lumen Coaching Academy · 가상 기관</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">운영</div>
+      <div class="nav-item active" onclick="goPage('dashboard')">
+        <span class="icon">◈</span> 대시보드
+      </div>
+      <div class="nav-item" onclick="goPage('attendance')">
+        <span class="icon">▤</span> 출결 현황
+      </div>
+      <div class="nav-item" onclick="goPage('makeup')">
+        <span class="icon">⟲</span> 보강인정요청
+      </div>
+      <div class="nav-item edit-only" onclick="goPage('qrcheckin')">
+        <span class="icon">▣</span> QR 체크인
+      </div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">관리</div>
+      <div class="nav-item" onclick="goPage('cohort')">
+        <span class="icon">◎</span> 기수 관리
+      </div>
+      <div class="nav-item" onclick="goPage('portal')">
+        <span class="icon">⬢</span> 참가자 포털 관리
+      </div>
+      <div class="nav-item" onclick="goPage('students')">
+        <span class="icon">◉</span> 수강생 관리
+      </div>
+      <div class="nav-item" onclick="goPage('schedule')">
+        <span class="icon">◷</span> 교육일정 관리
+      </div>
+      <div class="nav-item" onclick="goPage('adminmgmt')">
+        <span class="icon">♛</span> 관리자 계정 관리
+      </div>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="nav-item" onclick="goPage('settings')" id="nav-settings" style="margin-bottom:6px">
+        <span class="icon">ⓘ</span>
+        <span style="font-size:13px">구현 소개</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer" onclick="goPage('settings')">
+        <div class="api-dot" id="api-dot"></div>
+        <span id="api-status-text" style="font-size:11px;color:rgba(255,255,255,0.4)">데모 백엔드</span>
+      </div>
+    </div>
+  </nav>
+  <!-- Main -->
+  <div class="main">
+    <div class="demo-ribbon" role="note">
+      <span class="demo-chip">PORTFOLIO DEMO</span>
+      <span class="demo-text">가상 기관·가상 데이터로 구성한 시연용 화면입니다. 마스터 관리자로 접속되어 모든 기능을 써 볼 수 있으며, 변경 내용은 이 브라우저에만 저장됩니다.</span>
+      <div class="demo-actions">
+        <button type="button" class="solid" onclick="openPortalDemo()">학습자 포털 보기</button>
+        <button type="button" onclick="goPage('settings')">구현 소개</button>
+        <button type="button" onclick="resetDemo()">데이터 초기화</button>
+      </div>
+    </div>
+    <div class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="메뉴 열기">☰</button>
+        <div class="topbar-title" id="page-title">대시보드</div>
+      </div>
+      <div class="topbar-right">
+        <select class="cohort-select" id="global-cohort" onchange="onCohortChange()">
+          <option value="">기수 선택...</option>
+        </select>
+        <span id="admin-name-badge" style="font-size:12px; color:var(--text3); padding:0 4px;"></span>
+        <button class="btn btn-sm btn-portal" onclick="openPortalDemo()" style="font-size:11px;">학습자 포털</button>
+      </div>
+    </div>
+    <div class="content">
+      <!-- ── 대시보드 ── -->
+      <div class="page active" id="page-dashboard">
+        <div class="stat-grid" id="stat-grid">
+          <div class="stat-card"><div class="stat-label">전체 수강생</div><div class="stat-value blue" id="s-total">-</div><div class="stat-sub">등록 인원</div></div>
+          <div class="stat-card" id="module-card-BSC"><div class="stat-label">코칭 기본기</div><div class="stat-value" id="mod-BSC">-</div><div class="stat-sub" id="mod-sub-BSC">모듈 수료</div></div>
+          <div class="stat-card" id="module-card-CMP"><div class="stat-label">코칭 핵심역량</div><div class="stat-value" id="mod-CMP">-</div><div class="stat-sub" id="mod-sub-CMP">모듈 수료</div></div>
+          <div class="stat-card" id="module-card-GRP"><div class="stat-label">그룹·팀 코칭</div><div class="stat-value" id="mod-GRP">-</div><div class="stat-sub" id="mod-sub-GRP">모듈 수료</div></div>
+          <div class="stat-card" id="module-card-PRC"><div class="stat-label">실전 코칭 실습</div><div class="stat-value" id="mod-PRC">-</div><div class="stat-sub" id="mod-sub-PRC">모듈 수료</div></div>
+        </div>
+        <div class="dash-2col">
+          <div class="card">
+            <div class="card-header"><span class="card-title">다가오는 일정</span></div>
+            <div class="card-body" id="today-schedules-dash"><div class="empty"><div class="empty-icon">◷</div><div class="empty-text">기수를 선택하세요</div></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">최근 출결 내역</span></div>
+            <div class="card-body" id="recent-att-dash" style="max-height:230px;overflow-y:auto;"><div class="empty"><div class="empty-icon">▤</div><div class="empty-text">기수를 선택하세요</div></div></div>
+          </div>
+        </div>
+        <div class="card mt-20">
+          <div class="card-header">
+            <span class="card-title">보강인정요청 (대기중)</span>
+            <button class="btn btn-sm" onclick="goPage('makeup')">전체 보기</button>
+          </div>
+          <div class="card-body" id="dash-makeup-list"><div class="empty"><div class="empty-text">기수를 선택하세요</div></div></div>
+        </div>
+      </div>
+      <!-- ── 출결 현황 ── -->
+      <div class="page" id="page-attendance">
+        <div class="tab-bar">
+          <button class="tab-btn active" onclick="switchAttTab('list',this)">출결 목록</button>
+          <button class="tab-btn" onclick="switchAttTab('matrix',this)">대상자별</button>
+          <button class="tab-btn edit-only" onclick="switchAttTab('manual',this)">수기 입력</button>
+          <button class="tab-btn edit-only" onclick="switchAttTab('bulk',this)">일괄 처리</button>
+        </div>
+        <div class="tab-panel active" id="att-tab-list">
+          <div class="btn-group mb-12">
+            <select class="form-control" id="att-filter-schedule" style="width:220px;" onchange="loadAttendance()">
+              <option value="">전체 일정</option>
+            </select>
+            <select class="form-control" id="att-filter-status" style="width:120px;" onchange="loadAttendance()">
+              <option value="">전체 상태</option>
+              <option value="참석">참석</option>
+              <option value="불참">불참</option>
+            </select>
+            <button class="btn btn-sm" onclick="loadAttendance()">조회</button>
+            <button class="btn btn-sm btn-success" onclick="exportAttendance()">엑셀 다운로드</button>
+          </div>
+          <div class="card">
+            <div class="card-body" style="padding:0">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>이름</th><th>교육일</th><th>교육명</th>
+                      <th>상태</th>
+                      <th>등록방법</th><th>비고</th><th>관리</th>
+                    </tr>
+                  </thead>
+                  <tbody id="att-tbody"><tr><td colspan="7" class="empty">기수를 선택하세요</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-panel" id="att-tab-matrix">
+          <div class="btn-group mb-12">
+            <select class="form-control" id="att-student-select" style="width:260px;">
+              <option value="">대상자를 선택하세요</option>
+            </select>
+            <button class="btn btn-primary" onclick="queryStudentAttendance()">조회</button>
+          </div>
+          <div id="att-student-summary" class="mb-12"></div>
+          <div id="att-student-timeline">
+            <div class="empty">대상자를 선택한 뒤 [조회]를 누르세요</div>
+          </div>
+        </div>
+        <div class="tab-panel edit-only" id="att-tab-manual">
+          <div class="card">
+            <div class="card-header"><span class="card-title">수기 출결 입력</span></div>
+            <div class="card-body">
+              <div class="form-grid form-grid-2">
+                <div class="form-group">
+                  <label class="form-label">수강생</label>
+                  <select class="form-control" id="manual-student"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">교육 일정</label>
+                  <select class="form-control" id="manual-schedule"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">출결 상태</label>
+                  <select class="form-control" id="manual-status">
+                    <option value="참석">참석</option>
+                    <option value="불참">불참</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">비고</label>
+                  <input type="text" class="form-control" id="manual-note" placeholder="사유 등">
+                </div>
+              </div>
+              <div class="mt-16">
+                <button class="btn btn-primary" onclick="submitManual()">출결 저장</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-panel edit-only" id="att-tab-bulk">
+          <div class="card">
+            <div class="card-header"><span class="card-title">다수 참가자 출결 일괄 처리</span></div>
+            <div class="card-body">
+              <p class="text-sm mb-12">교육 일정을 선택한 후, 대상자를 다수 선택하여 출결 상태를 한 번에 반영합니다.</p>
+              <div class="form-grid form-grid-2">
+                <div class="form-group">
+                  <label class="form-label">교육 일정</label>
+                  <select class="form-control" id="bulk-att-schedule" onchange="renderBulkStudentList()"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">처리 상태</label>
+                  <select class="form-control" id="bulk-att-status">
+                    <option value="참석">참석</option>
+                    <option value="불참">불참</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group mt-12">
+                <label class="form-label">비고 (선택)</label>
+                <input type="text" class="form-control" id="bulk-att-note" placeholder="사유 등">
+              </div>
+              <div class="divider"></div>
+              <div class="btn-group mb-12">
+                <span class="form-label" style="margin-right:auto">대상자 선택</span>
+                <button class="btn btn-sm" onclick="toggleAllBulkStudents(true)">전체 선택</button>
+                <button class="btn btn-sm" onclick="toggleAllBulkStudents(false)">전체 해제</button>
+              </div>
+              <div id="bulk-att-student-list" style="max-height:360px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;">
+                <div class="empty"><div class="empty-text">교육 일정을 선택하세요</div></div>
+              </div>
+              <div class="mt-16">
+                <button class="btn btn-primary" onclick="submitBulkAttendance()">선택 대상 일괄 처리</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 보강인정요청 ── -->
+      <div class="page" id="page-makeup">
+        <div class="tab-bar">
+          <button class="tab-btn active" onclick="switchMakeupTab('confirm',this)">보강확인요청</button>
+          <button class="tab-btn" onclick="switchMakeupTab('enroll',this)">보강수강신청</button>
+        </div>
+        <div class="tab-panel active" id="makeup-tab-confirm">
+          <div class="btn-group mb-12">
+            <select class="form-control" id="makeup-filter-status" style="width:140px" onchange="loadMakeupRequests()">
+              <option value="대기">대기중</option>
+              <option value="승인">승인됨</option>
+              <option value="거절">거절됨</option>
+              <option value="">전체</option>
+            </select>
+            <button class="btn btn-sm" onclick="loadMakeupRequests()">새로고침</button>
+          </div>
+          <div class="card">
+            <div class="card-body" style="padding:0">
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>이름</th><th>교육일</th><th>교육명</th><th>요청일시</th><th>상태</th><th>처리</th></tr></thead>
+                  <tbody id="makeup-tbody"><tr><td colspan="6" class="loading">기수를 선택하세요</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-panel" id="makeup-tab-enroll">
+          <div class="btn-group mb-12">
+            <select class="form-control" id="makeup-enroll-filter-status" style="width:140px" onchange="loadMakeupEnrollRequests()">
+              <option value="대기">대기중</option>
+              <option value="확인">확인됨</option>
+              <option value="">전체</option>
+            </select>
+            <button class="btn btn-sm" onclick="loadMakeupEnrollRequests()">새로고침</button>
+          </div>
+          <div class="card">
+            <div class="card-body" style="padding:0">
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>이름</th><th>결석 일정</th><th>희망 보강 일정</th><th>신청일시</th><th>상태</th><th>처리</th></tr></thead>
+                  <tbody id="makeup-enroll-tbody"><tr><td colspan="6" class="loading">기수를 선택하세요</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── QR 체크인 (USB QR리더기 방식) ── -->
+      <div class="page" id="page-qrcheckin">
+        <div class="card mb-12">
+          <div class="card-body">
+            <p class="text-sm mb-12">기수와 오늘의 교육 일정을 선택한 뒤, <b>이 화면을 열어둔 상태에서 그냥 스캔</b>하세요. 입력창을 클릭하거나 커서를 둘 필요가 없고, <b>한/영 키 상태와도 무관</b>하게 인식됩니다. 스캔되면 자동으로 <b>참석</b> 처리됩니다. 시간은 상관없이 <b>같은 교육일 안에 태깅하면 인정</b>되며, 태깅 없이 하루가 지나면 자동으로 불참 처리됩니다.</p>
+            <div class="form-grid form-grid-2">
+              <div class="form-group">
+                <label class="form-label">기수</label>
+                <select class="form-control" id="qr-cohort" onchange="onQrCohortChange()"></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">오늘의 교육 일정</label>
+                <select class="form-control" id="qr-schedule" onchange="focusQrInput()"></select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card mb-12">
+          <div class="card-header"><span class="card-title">데모 · 리더기 입력 시뮬레이션</span></div>
+          <div class="card-body">
+            <p class="text-sm mb-12">현장에서는 USB QR 리더기가 키보드처럼 QR 값을 입력합니다. 리더기 없이도 확인할 수 있도록, 수강생을 고르면 그 QR 값을 리더기와 같은 방식(키 입력 후 Enter)으로 보내 아래 인식 로직을 그대로 실행합니다.</p>
+            <div class="btn-group">
+              <select class="form-control" id="qr-sim-student" style="width:260px;"><option value="">기수를 먼저 선택하세요</option></select>
+              <button class="btn btn-primary" type="button" onclick="simulateQrScan()">QR 스캔 보내기</button>
+            </div>
+          </div>
+        </div>
+        <div class="card mb-12">
+          <div class="card-body">
+            <div class="form-group">
+              <label class="form-label">QR 스캔 대기</label>
+              <!-- input이 아닌 표시 전용 박스. 포커스를 받는 입력요소가 없으므로
+                   한글 IME가 조합을 시작할 대상 자체가 존재하지 않는다. -->
+              <div id="qr-scan-input" class="form-control"></div>
+            </div>
+            <div id="qr-scan-feedback" style="text-align:center;font-weight:700;font-size:16px;padding:14px;min-height:24px;"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">최근 스캔 기록</span></div>
+          <div class="card-body" style="padding:0">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>시각</th><th>이름</th><th>결과</th><th>인식값(QR 텍스트)</th></tr></thead>
+                <tbody id="qr-scan-log"><tr><td colspan="4" class="empty">스캔 기록이 없습니다</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 기수 관리 ── -->
+      <div class="page" id="page-cohort">
+        <div class="btn-group mb-12 edit-only">
+          <button class="btn btn-primary" onclick="openModal('modal-add-cohort')">+ 기수 등록</button>
+        </div>
+        <div class="card">
+          <div class="card-body" style="padding:0">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>기수명</th><th>시작일</th><th>종료일</th><th>수강생 수</th><th>관리</th></tr></thead>
+                <tbody id="cohort-tbody"><tr><td colspan="5" class="loading">불러오는 중...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 수강생 관리 ── -->
+      <div class="page" id="page-students">
+        <div class="tab-bar">
+          <button class="tab-btn active" onclick="switchStudentTab('list',this)">수강생 목록</button>
+          <button class="tab-btn edit-only" onclick="switchStudentTab('add',this)">개별 등록</button>
+          <button class="tab-btn edit-only" onclick="switchStudentTab('excel',this)">엑셀 일괄 등록</button>
+        </div>
+        <div class="tab-panel active" id="stu-tab-list">
+          <div class="btn-group mb-12">
+            <button class="btn btn-sm" onclick="printAllQr()">🖨 기수별 QR 일괄 발급(인쇄)</button>
+            <button class="btn btn-sm btn-primary" onclick="downloadAllQrJpg()">🖼 기수별 QR 이미지(JPG) 일괄 저장</button>
+            <button class="btn btn-sm btn-danger edit-only" onclick="regenerateAllQr()">🔄 QR 일괄 재발급</button>
+            <button class="btn btn-sm btn-success edit-only" onclick="updateModuleCompletion()">✔ 수료 현황 업데이트</button>
+          </div>
+          <div class="card">
+            <div class="card-body" style="padding:0">
+              <div class="table-wrap">
+                <table class="students-table">
+                  <thead><tr id="students-thead-row"><th>이름</th><th>휴대폰</th><th>기수</th><th>상태</th><th>등록일</th><th>관리</th></tr></thead>
+                  <tbody id="students-tbody"><tr><td colspan="6" class="loading">기수를 선택하세요</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-panel edit-only" id="stu-tab-add">
+          <div class="card">
+            <div class="card-header"><span class="card-title">수강생 개별 등록</span></div>
+            <div class="card-body">
+              <div class="form-grid form-grid-3">
+                <div class="form-group">
+                  <label class="form-label">이름</label>
+                  <input type="text" class="form-control" id="add-stu-name" placeholder="홍길동">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">휴대폰</label>
+                  <input type="text" class="form-control" id="add-stu-phone" placeholder="010-0000-0000">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">기수</label>
+                  <select class="form-control" id="add-stu-cohort"></select>
+                </div>
+              </div>
+              <div class="mt-16">
+                <button class="btn btn-primary" onclick="addStudent()">등록</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-panel edit-only" id="stu-tab-excel">
+          <div class="card">
+            <div class="card-header"><span class="card-title">엑셀 일괄 등록</span></div>
+            <div class="card-body">
+              <p class="text-sm mb-12">아래 양식을 다운로드해서 작성 후 업로드하세요. 열 순서: 이름, 휴대폰번호</p>
+              <div class="btn-group mb-12">
+                <button class="btn" onclick="downloadTemplate()">📥 양식 다운로드</button>
+              </div>
+              <div class="divider"></div>
+              <div class="form-grid form-grid-2 mt-12">
+                <div class="form-group">
+                  <label class="form-label">기수 선택</label>
+                  <select class="form-control" id="bulk-cohort"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">엑셀 파일 업로드</label>
+                  <input type="file" class="form-control" id="bulk-file" accept=".xlsx,.xls,.csv">
+                </div>
+              </div>
+              <div id="bulk-preview" class="mt-12"></div>
+              <div class="mt-16">
+                <button class="btn btn-primary" onclick="uploadBulk()">일괄 등록</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 교육일정 관리 ── -->
+      <div class="page" id="page-schedule">
+        <div class="tab-bar">
+          <button class="tab-btn active" onclick="switchSchTab('list',this)">일정 목록</button>
+          <button class="tab-btn edit-only" onclick="switchSchTab('add',this)">개별 등록</button>
+          <button class="tab-btn edit-only" onclick="switchSchTab('excel',this)">엑셀 일괄 등록</button>
+        </div>
+        <div class="tab-panel active" id="sch-tab-list">
+          <div class="card mb-12" id="module-config-card">
+            <div class="card-header"><span class="card-title">모듈별 수료 판정 기간 설정</span></div>
+            <div class="card-body">
+              <p class="text-sm mb-12">각 모듈의 <b>시작일</b>과 <b>종료일</b>을 지정하세요. <b>종료일이 도래(당일 포함)</b>하면 해당 모듈의 수료 여부를 처리할 수 있습니다. 종료일이 비어 있으면 항상 '종료 전' 상태로, 판정 대상이 되지 않습니다.</p>
+              <div id="module-config-rows"></div>
+              <div class="mt-12 edit-only">
+                <button class="btn btn-primary" onclick="saveModuleConfigUI()">모듈 기간 저장</button>
+              </div>
+            </div>
+          </div>
+          <div class="btn-group mb-12">
+            <button class="btn btn-sm" onclick="downloadCurrentSchedule()">📥 현재 일정 엑셀 다운로드</button>
+            <button class="btn btn-sm btn-success edit-only" onclick="saveMakeupInfo()">✔ 보강 정보 반영</button>
+          </div>
+          <div class="schedule-list" id="schedule-list">
+            <div class="empty"><div class="empty-icon">◷</div><div class="empty-text">기수를 선택하세요</div></div>
+          </div>
+        </div>
+        <div class="tab-panel edit-only" id="sch-tab-add">
+          <div class="card">
+            <div class="card-header"><span class="card-title">교육 일정 개별 등록</span></div>
+            <div class="card-body">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label">기수</label>
+                  <select class="form-control" id="sch-cohort"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">교육명</label>
+                  <input type="text" class="form-control" id="sch-title" placeholder="예: 1회차 - 코칭 기초">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">교육일 (연-월-일 텍스트로 저장됩니다)</label>
+                  <input type="date" class="form-control" id="sch-date">
+                </div>
+                <div class="form-grid form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label">시작 시간</label>
+                    <input type="time" class="form-control" id="sch-start" value="09:00">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">종료 시간</label>
+                    <input type="time" class="form-control" id="sch-end" value="18:00">
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">장소</label>
+                  <input type="text" class="form-control" id="sch-place" placeholder="교육장 위치">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">비고</label>
+                  <input type="text" class="form-control" id="sch-note" placeholder="선택 사항">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">강사명 (다수인 경우 쉼표로 구분)</label>
+                  <input type="text" class="form-control" id="sch-instructors" placeholder="예: 정하늘, 윤서진">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">교재 종류 (복수 선택 가능)</label>
+                  <div class="btn-group" id="sch-materials-group">
+                    <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="워크북">워크북</label>
+                    <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="사례집">사례집</label>
+                    <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="핸드아웃">핸드아웃</label>
+                    <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="부록">부록</label>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">준비물 (관리자 전용, 학습자에게 안 보임)</label>
+                  <textarea class="form-control" id="sch-prep" rows="2" placeholder="예: 네임텐트, 워크북 인쇄물 30부"></textarea>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">진행 메모 (관리자 전용, 학습자에게 안 보임)</label>
+                  <textarea class="form-control" id="sch-memo" rows="2" placeholder="관리자만 볼 수 있는 메모"></textarea>
+                </div>
+              </div>
+              <div class="mt-16">
+                <button class="btn btn-primary" onclick="saveScheduleInline()">등록</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tab-panel edit-only" id="sch-tab-excel">
+          <div class="card">
+            <div class="card-header"><span class="card-title">교육일정 엑셀 일괄 등록</span></div>
+            <div class="card-body">
+              <p class="text-sm mb-12">양식을 다운로드해서 작성 후 업로드하세요. 날짜 형식: <span style="font-family:monospace;font-size:12px">2025-07-05</span> / 시간 형식: <span style="font-family:monospace;font-size:12px">09:00</span></p>
+              <div class="btn-group mb-12">
+                <button class="btn" onclick="downloadScheduleTemplate()">📥 일정 양식 다운로드</button>
+              </div>
+              <div class="divider"></div>
+              <div class="form-grid form-grid-2 mt-12">
+                <div class="form-group">
+                  <label class="form-label">기수 선택</label>
+                  <select class="form-control" id="bulk-sch-cohort"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">엑셀 파일 업로드</label>
+                  <input type="file" class="form-control" id="bulk-sch-file" accept=".xlsx,.xls,.csv">
+                </div>
+              </div>
+              <div id="bulk-sch-preview" class="mt-12"></div>
+              <div class="mt-16">
+                <button class="btn btn-primary" onclick="uploadBulkSchedule()">일괄 등록</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 관리자 계정 관리 (마스터 관리자 기능) ── -->
+      <div class="page" id="page-adminmgmt">
+        <div class="card mb-12">
+          <div class="card-header">
+            <span class="card-title">관리자 목록</span>
+            <button class="btn btn-sm" onclick="loadAdminList()">새로고침</button>
+          </div>
+          <div class="card-body" style="padding:0">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>이름</th><th>이메일</th><th>구분</th><th>등록일</th><th>관리</th></tr></thead>
+                <tbody id="admin-tbody"><tr><td colspan="5" class="loading">불러오는 중...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="card mb-12" id="rep-coach-card" style="display:none">
+          <div class="card-header"><span class="card-title">대표코치 지정 (마스터 전용 · 1명)</span></div>
+          <div class="card-body">
+            <p class="text-sm mb-12">대표코치는 관리자 페이지를 <b>조회만</b> 할 수 있고 등록·수정·삭제 기능은 보이지 않습니다. 항상 1명만 지정되며, 새로 지정하면 기존 지정은 자동 해제됩니다.</p>
+            <div id="rep-coach-current" class="text-sm mb-12"></div>
+            <div class="btn-group">
+              <select class="form-control" id="rep-coach-select" style="max-width:280px"></select>
+              <button class="btn btn-primary" onclick="assignRepCoach()">지정</button>
+              <button class="btn btn-danger" onclick="unassignRepCoach()">해제</button>
+            </div>
+          </div>
+        </div>
+        <div class="card mb-12" id="admin-add-card" style="display:none">
+          <div class="card-header"><span class="card-title">관리자 계정 추가 (마스터 전용)</span></div>
+          <div class="card-body">
+            <div class="form-grid form-grid-2">
+              <div class="form-group"><label class="form-label">이름</label><input type="text" class="form-control" id="new-admin-name"></div>
+              <div class="form-group"><label class="form-label">이메일</label><input type="text" class="form-control" id="new-admin-email"></div>
+            </div>
+            <div class="mt-16"><button class="btn btn-primary" onclick="addAdminAccount()">추가</button></div>
+          </div>
+        </div>
+        <div class="card" id="admin-transfer-card" style="display:none">
+          <div class="card-header"><span class="card-title">마스터 권한 이양 (2단계 확인)</span></div>
+          <div class="card-body">
+            <p class="text-sm mb-12">① 이양 요청을 하면 본인 이메일로 인증 코드가 발송됩니다. ② 인증 코드를 입력하고 이양을 확정하면 즉시 마스터 권한이 이전됩니다. (본인은 이후 일반 관리자가 됩니다)</p>
+            <div class="form-grid form-grid-2">
+              <div class="form-group">
+                <label class="form-label">이양 대상 관리자</label>
+                <select class="form-control" id="transfer-target"></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">인증 코드</label>
+                <input type="text" class="form-control" id="transfer-otp" maxlength="4" placeholder="이양 요청 후 입력">
+              </div>
+            </div>
+            <div class="btn-group mt-16">
+              <button class="btn" onclick="requestMasterTransfer()">① 이양 요청 (인증코드 발송)</button>
+              <button class="btn btn-danger" onclick="confirmMasterTransfer()">② 이양 확정</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 참가자 포털 관리 ── -->
+      <div class="page" id="page-portal">
+        <div class="btn-group mb-12">
+          <button class="btn btn-primary edit-only" onclick="generatePortalAccess()">⬢ 접속코드 일괄 생성</button>
+          <button class="btn btn-success" onclick="exportPortalCodes()">엑셀 다운로드</button>
+        </div>
+        <div id="portal-result" style="display:none;margin-bottom:16px;"></div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">발급된 접속코드 목록</span>
+            <button class="btn btn-sm" onclick="loadPortalPage()">새로고침</button>
+          </div>
+          <div class="card-body" style="padding:0">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>이름</th><th>접속코드</th><th>생성일</th><th>최근접속</th><th>관리</th></tr>
+                </thead>
+                <tbody id="portal-tbody">
+                  <tr><td colspan="5" class="loading">기수를 선택하세요</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="card mt-20" id="portal-url-card" style="display:none">
+          <div class="card-header"><span class="card-title">참가자 포털 URL</span></div>
+          <div class="card-body">
+            <p class="text-sm mb-12">아래 URL을 참가자에게 공유하세요. 접속코드로 로그인하여 본인 출결을 확인합니다.</p>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="text" class="form-control" id="portal-url-display" readonly
+                style="flex:1;font-family:'DM Mono',monospace;font-size:12px;color:var(--text2);">
+              <button class="btn btn-sm" onclick="copyPortalUrl()">복사</button>
+              <button class="btn btn-sm btn-primary" onclick="openPortalDemo()">포털 열기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ── 설정 ── -->
+      <div class="page" id="page-settings">
+        <div class="card mb-12">
+          <div class="card-body">
+            <p class="about-lead"><b>전문코치 양성과정 출결 관리 시스템</b>은 기수제 교육과정의 출결·보강·수료를 한곳에서 관리하기 위해 만든 경량 LMS입니다. 별도 서버를 두지 않고 <b>Google Apps Script + Google Sheets</b>만으로 동작하도록 설계했으며, 관리자 화면과 학습자용 모바일 포털 두 가지 화면을 제공합니다.</p>
+          </div>
+        </div>
+
+        <div class="card mb-12">
+          <div class="card-header"><span class="card-title">시스템 구조</span></div>
+          <div class="card-body">
+            <div class="arch">
+              <div class="arch-col">
+                <div class="arch-box"><b>관리자 웹</b>마스터 · 일반 관리자 · 대표코치(조회 전용)</div>
+                <div class="arch-box"><b>학습자 모바일 포털</b>기수 + 8자리 접속코드 로그인</div>
+                <div class="arch-box"><b>USB QR 리더기</b>교육장 출석 체크인</div>
+              </div>
+              <div class="arch-arrow" aria-hidden="true">→</div>
+              <div class="arch-col">
+                <div class="arch-box core"><b>Apps Script 웹앱 (Code.gs)</b>action 라우터 · API 50여 개<br>세션 토큰 발급과 역할별 권한 검사<br>출결 · 보강 · 수료 판정 로직</div>
+                <div class="arch-box"><b>MailApp</b>관리자 로그인 OTP · 권한 이양 인증 · 보강 요청 알림</div>
+              </div>
+              <div class="arch-arrow" aria-hidden="true">→</div>
+              <div class="arch-col">
+                <div class="arch-box data"><b>Google Sheets (DB)</b>기수 · 수강생 · 교육일정 · 출결 · 포털계정 · 관리자 · OTP · 보강요청 · 보강수강신청 · 모듈설정 (10개 시트)</div>
+              </div>
+            </div>
+            <p class="arch-note">이 데모는 서버 없이 동작하도록 SpreadsheetApp · MailApp 등 Apps Script API를 브라우저에서 재현한 실행 환경을 만들고, 그 위에서 운영 중인 서버 코드(Code.gs)를 거의 그대로 실행합니다. 화면을 흉내 낸 목업이 아니라 실제 로직이 동작합니다.</p>
+          </div>
+        </div>
+
+        <div class="about-grid mb-12">
+          <div class="card">
+            <div class="card-header"><span class="card-title">관리자 기능</span></div>
+            <div class="card-body">
+              <ul class="feature-list">
+                <li><b>출결</b> · QR 체크인, 수기 입력, 다수 인원 일괄 처리, 대상자별 타임라인, 엑셀 내보내기</li>
+                <li><b>보강</b> · 일정별 보강 방법(온라인 · 공개과정 · 차기 기수 연계 · 기타) 지정, 요청 승인·거절 시 출결 자동 반영</li>
+                <li><b>수료</b> · 모듈별 판정 기간을 설정하고, 종료일이 되면 대시보드에 확인 대기로 표시</li>
+                <li><b>운영 데이터</b> · 기수 · 수강생 · 일정 개별/엑셀 일괄 등록, QR 일괄 발급·재발급</li>
+                <li><b>권한</b> · 마스터 전용 계정 관리, 이메일 2단계 인증으로 마스터 권한 이양, 대표코치 조회 전용 모드</li>
+              </ul>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">학습자 포털</span></div>
+            <div class="card-body">
+              <ul class="feature-list">
+                <li><b>출결 현황</b> · 참석·불참·참석률·예정 회차와 전체 일정 타임라인</li>
+                <li><b>모듈 수료 현황</b> · 모듈별 수료·미수료·확인 중 표시</li>
+                <li><b>내 QR</b> · 교육장 체크인용 QR을 전체 화면으로 표시 (기기 해상도에 맞춰 선명하게 렌더링)</li>
+                <li><b>보강</b> · 결석 회차의 보강 방법 확인, 보강 인정 요청, 차기 기수 보강 수강 신청</li>
+                <li><b>접속코드 변경</b> · 영문·숫자 조합 규칙을 실시간으로 검사</li>
+              </ul>
+              <div class="mt-16"><button class="btn btn-primary btn-sm" onclick="openPortalDemo()">학습자 포털 열어 보기</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-12">
+          <div class="card-header"><span class="card-title">문제를 해결한 과정</span></div>
+          <div class="card-body">
+            <div class="decision">
+              <div class="q"><span class="tag tag-design">설계</span>스프레드시트가 날짜를 하루씩 밀어 저장하는 문제</div>
+              <div>시트가 '2026-03-07' 같은 입력을 날짜 객체로 자동 변환하면서, 시간대 차이로 하루 전 날짜가 표시되는 문제가 있었습니다. 날짜·시간 칸을 텍스트 서식으로 고정하고, 요일 계산과 엑셀 날짜 일련번호 변환을 Date 객체 없이 정수 연산(days-from-civil 알고리즘)으로 처리해 서버와 브라우저의 결과를 일치시켰습니다.</div>
+            </div>
+            <div class="decision">
+              <div class="q"><span class="tag tag-design">설계</span>한/영 키 상태에 따라 QR 리더기 인식이 실패하는 문제</div>
+              <div>USB 리더기는 키보드처럼 입력하므로 한글 입력 상태에서는 QR 값이 한글로 조합되었습니다. 입력창을 아예 두지 않고, 문서 전체에서 키 입력을 가로채 입력 문자(e.key) 대신 물리 키 위치(e.code)로 값을 조립해 입력기 상태와 관계없이 인식되도록 했습니다. 스캔 직후에는 잠시 입력을 잠가 연속 스캔에 따른 중복 처리를 막았습니다.</div>
+            </div>
+            <div class="decision">
+              <div class="q"><span class="tag tag-fix">개선</span>권한 검사를 화면이 아닌 서버에서 하도록 재설계</div>
+              <div>초기 버전은 메뉴 표시 여부로만 권한을 나눴습니다. 코드를 검토하면서 웹앱 주소만 알면 누구나 관리 기능을 호출할 수 있다는 점을 확인해, 로그인 성공 시 서버가 세션 토큰을 발급하고 모든 요청에서 역할(학습자 · 관리자 · 대표코치 · 마스터)을 검사하도록 바꿨습니다. 학습자 요청의 수강생 ID도 요청 내용이 아니라 토큰에서 꺼내 다른 사람의 출결을 조회할 수 없게 했습니다.</div>
+            </div>
+            <div class="decision">
+              <div class="q"><span class="tag tag-fix">개선</span>코드 점검으로 찾은 집계 오류 수정</div>
+              <div>교육 당일 체크인 전에 학습자 포털에서 '불참'으로 집계되던 문제, 기수 목록의 수강생 수가 선택한 기수 기준으로만 계산되던 문제, 삭제된 수강생의 접속코드로 로그인되던 문제, 기수를 바꿀 때 대시보드에 이전 기수 일정이 보이던 문제를 수정했습니다.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <div class="card">
+            <div class="card-header"><span class="card-title">사용 기술</span></div>
+            <div class="card-body">
+              <div class="chips">
+                <span>Google Apps Script</span><span>Google Sheets</span><span>HtmlService</span><span>MailApp</span>
+                <span>Vanilla JavaScript</span><span>HTML · CSS</span><span>SheetJS (엑셀 입출력)</span><span>qrcode.js</span>
+              </div>
+              <p class="text-sm mt-12">프레임워크 없이 순수 JavaScript로 작성했습니다. 데모 데이터(기수 2개 · 수강생 26명)는 가상이며, 접속한 날짜를 기준으로 매일 다시 생성됩니다.</p>
+              <div class="mt-12"><button class="btn btn-sm btn-danger" onclick="resetDemo()">데모 데이터 초기화</button></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">데모 메일함</span>
+              <button class="btn btn-sm" onclick="renderDemoOutbox()">새로고침</button>
+            </div>
+            <div class="card-body" id="demo-outbox" style="max-height:320px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /layout -->
+</div><!-- /app-screen -->
+<!-- 학습자 포털 미리보기 -->
+<div class="phone-overlay" id="portal-demo" hidden>
+  <div class="phone-side">
+    <div class="phone-title">학습자 포털</div>
+    <div>학습자가 휴대폰으로 접속해 보는 화면입니다. 관리자 화면과 같은 데이터를 쓰기 때문에, 포털에서 보강 요청을 보내면 닫은 뒤 관리자 화면의 [보강인정요청]에 바로 나타납니다.</div>
+    <div>로그인 화면의 <b>체험용 계정</b>을 누르면 기수와 접속코드가 자동으로 입력됩니다.</div>
+    <div class="btn-group">
+      <a class="btn btn-sm" href="portal.html" target="_blank" rel="noopener">새 탭에서 열기</a>
+      <button type="button" class="btn btn-sm btn-primary" onclick="closePortalDemo()">관리자 화면으로 돌아가기</button>
+    </div>
+  </div>
+  <div class="phone-frame"><iframe id="portal-frame" title="학습자 포털 미리보기"></iframe></div>
+  <button type="button" class="btn btn-sm phone-close-mobile" onclick="closePortalDemo()">✕ 닫기</button>
+</div>
+<!-- Modals -->
+<div class="modal-overlay" id="modal-add-cohort">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">기수 등록</span>
+      <button class="modal-close" onclick="closeModal('modal-add-cohort')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">기수명</label>
+          <input type="text" class="form-control" id="cohort-name" placeholder="예: 전문코치 양성과정 17기">
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="form-group">
+            <label class="form-label">시작일</label>
+            <input type="date" class="form-control" id="cohort-start">
+          </div>
+          <div class="form-group">
+            <label class="form-label">종료일</label>
+            <input type="date" class="form-control" id="cohort-end">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">설명</label>
+          <input type="text" class="form-control" id="cohort-desc" placeholder="선택 사항">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-add-cohort')">취소</button>
+      <button class="btn btn-primary" onclick="saveCohort()">등록</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-add-schedule">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">교육 일정 등록</span>
+      <button class="modal-close" onclick="closeModal('modal-add-schedule')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">기수</label>
+          <select class="form-control" id="sch-cohort-modal"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">교육명</label>
+          <input type="text" class="form-control" id="sch-title-modal" placeholder="예: 1회차 - 코칭 기초">
+        </div>
+        <div class="form-group">
+          <label class="form-label">교육일</label>
+          <input type="date" class="form-control" id="sch-date-modal">
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="form-group">
+            <label class="form-label">시작 시간</label>
+            <input type="time" class="form-control" id="sch-start-modal" value="09:00">
+          </div>
+          <div class="form-group">
+            <label class="form-label">종료 시간</label>
+            <input type="time" class="form-control" id="sch-end-modal" value="18:00">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">장소</label>
+          <input type="text" class="form-control" id="sch-place-modal" placeholder="교육장 위치">
+        </div>
+        <div class="form-group">
+          <label class="form-label">비고</label>
+          <input type="text" class="form-control" id="sch-note-modal" placeholder="선택 사항">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-add-schedule')">취소</button>
+      <button class="btn btn-primary" onclick="saveScheduleFromModal()">등록</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-student-qr">
+  <div class="modal" style="max-width:360px;">
+    <div class="modal-header">
+      <span class="modal-title" id="qr-modal-name">학습자 QR</span>
+      <button class="modal-close" onclick="closeModal('modal-student-qr')">×</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <!-- padding = 흰 여백(Quiet Zone). QR 규격상 최소 4모듈 이상이어야 스캐너가 안정적으로 인식한다. -->
+      <div id="qr-modal-canvas" style="display:inline-block;padding:44px;background:#fff;"></div>
+      <div id="qr-modal-text" class="mono" style="font-size:13px;font-weight:700;letter-spacing:0.04em;margin-top:10px;padding:6px 10px;background:var(--surface2);border-radius:var(--radius-sm);display:inline-block;user-select:all;"></div>
+      <p class="text-sm mt-12">QR리더기에 이 QR을 비추면 자동으로 참석 처리됩니다.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-student-qr')">닫기</button>
+      <button class="btn btn-success" onclick="downloadCurrentQrJpg()">🖼 JPG 저장</button>
+      <button class="btn btn-primary" onclick="printSingleQr()">🖨 인쇄</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-qr-result">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-body" style="text-align:center;padding:44px 28px;">
+      <div id="qr-result-icon" style="font-size:52px;line-height:1;margin-bottom:18px;"></div>
+      <div id="qr-result-title" style="font-size:22px;font-weight:700;margin-bottom:8px;"></div>
+      <div id="qr-result-sub" style="font-size:14px;color:var(--text3);"></div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-edit-att">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">출결 수정</span>
+      <button class="modal-close" onclick="closeModal('modal-edit-att')">×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-att-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group">
+          <label class="form-label">상태</label>
+          <select class="form-control" id="edit-status">
+            <option>참석</option><option>불참</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">비고</label>
+          <input type="text" class="form-control" id="edit-note">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-edit-att')">취소</button>
+      <button class="btn btn-primary" onclick="saveEditAtt()">저장</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-edit-schedule">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">일정 수정</span>
+      <button class="modal-close" onclick="closeModal('modal-edit-schedule')">×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-sch-id">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">교육명</label>
+          <input type="text" class="form-control" id="edit-sch-title">
+        </div>
+        <div class="form-group">
+          <label class="form-label">교육일</label>
+          <input type="date" class="form-control" id="edit-sch-date">
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="form-group">
+            <label class="form-label">시작 시간</label>
+            <input type="time" class="form-control" id="edit-sch-start">
+          </div>
+          <div class="form-group">
+            <label class="form-label">종료 시간</label>
+            <input type="time" class="form-control" id="edit-sch-end">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">장소</label>
+          <input type="text" class="form-control" id="edit-sch-place">
+        </div>
+        <div class="form-group">
+          <label class="form-label">비고</label>
+          <input type="text" class="form-control" id="edit-sch-note">
+        </div>
+        <div class="form-group">
+          <label class="form-label">강사명</label>
+          <input type="text" class="form-control" id="edit-sch-instructors">
+        </div>
+        <div class="form-group">
+          <label class="form-label">교재 종류 (복수 선택 가능)</label>
+          <div class="btn-group" id="edit-sch-materials-group">
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="워크북">워크북</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="사례집">사례집</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="핸드아웃">핸드아웃</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;"><input type="checkbox" class="sch-material-chk" value="부록">부록</label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">준비물 (관리자 전용)</label>
+          <textarea class="form-control" id="edit-sch-prep" rows="2"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">진행 메모 (관리자 전용)</label>
+          <textarea class="form-control" id="edit-sch-memo" rows="2"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-edit-schedule')">취소</button>
+      <button class="btn btn-primary" onclick="saveEditSchedule()">저장</button>
+    </div>
+  </div>
+</div>
+<div class="toast-container" id="toast-container"></div>
+<script>
+// ── KST 오늘 날짜 (시스템 캘린더 대신 텍스트 연/월/일 조합) ─────
+function todayLocalStr() {
+  // 서버(todayKST)와 같은 기준을 쓰도록 한국 시간으로 계산 (해외에서 접속해도 '오늘'이 일치)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+// ── 순수 정수 연산 기반 날짜 유틸 (시스템 Date 객체의 캘린더 연산을 사용하지 않음) ──
+// civil_from_days / days_from_civil (Howard Hinnant 알고리즘)
+function civilFromDaysStr(z) {
+  z += 719468;
+  const era = Math.floor((z >= 0 ? z : z - 146096) / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe/1460) + Math.floor(doe/36524) - Math.floor(doe/146096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365*yoe + Math.floor(yoe/4) - Math.floor(yoe/100));
+  const mp = Math.floor((5*doy + 2)/153);
+  const d = doy - Math.floor((153*mp+2)/5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  const yy = y + (m <= 2 ? 1 : 0);
+  return yy + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
+function excelSerialToYMD(serial) {
+  const days = Math.floor(Number(serial)) - 25569; // 1970-01-01 = 25569
+  return civilFromDaysStr(days);
+}
+function daysFromCivil(y, m, d) {
+  y -= (m <= 2 ? 1 : 0);
+  const era = Math.floor((y >= 0 ? y : y-399) / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153*(m + (m>2?-3:9)) + 2)/5) + d - 1;
+  const doe = yoe*365 + Math.floor(yoe/4) - Math.floor(yoe/100) + doy;
+  return era*146097 + doe - 719468;
+}
+// 요일 계산 (0=일 ~ 6=토), Date 객체 및 시스템 타임존 미사용
+function dowFromYMD(y, m, d) {
+  const z = daysFromCivil(y, m, d);
+  return (((z + 4) % 7) + 7) % 7; // 1970-01-01(목=4) 기준
+}
+// ── State ──────────────────────────────────────────────────
+let API_URL = 'demo'; // 데모: 서버 호출은 backend.js(GAS 실행 환경)로 처리
+let adminSession = null;
+let cohorts = [];
+let students = [];
+let schedules = [];
+let attendance = [];
+let currentCohortId = '';
+let bulkData = [];
+// ── Init ───────────────────────────────────────────────────
+// 데모: 포트폴리오 링크로 들어오면 OTP 메일 없이 마스터 관리자로 바로 로그인한다.
+// (운영 버전: 관리자 이름 입력 → 이메일 OTP → 서버가 세션 토큰 발급)
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const res = await GAS.call('demoAdminLogin', {});
+    const d = res.data;
+    adminSession = { name: d.name, isMaster: !!d.isMaster, isRepCoach: !!d.isRepCoach, token: d.token };
+  } catch(e) { adminSession = null; }
+  showApp();
+});
+function showAdminLogin() {
+  const saved = localStorage.getItem('api_url');
+  if (saved) {
+    const el = document.getElementById('admin-api-url');
+    if (el) el.value = saved;
+    API_URL = saved;
+  }
+  const otpRow = document.getElementById('otp-row');
+  if (otpRow) otpRow.style.display = 'none';
+  const loginMsg = document.getElementById('login-msg');
+  if (loginMsg) loginMsg.style.display = 'none';
+  const nameInput = document.getElementById('admin-name-input');
+  if (nameInput) nameInput.value = '';
+  const otpInput = document.getElementById('admin-otp-input');
+  if (otpInput) otpInput.value = '';
+  document.getElementById('admin-login-screen').style.display = 'flex';
+  document.getElementById('app-screen').style.display = 'none';
+}
+function showApp() {
+  document.getElementById('admin-login-screen').style.display = 'none';
+  document.getElementById('app-screen').style.display = 'block';
+  document.getElementById('admin-name-badge').textContent = adminSession
+    ? adminSession.name + (adminSession.isMaster ? ' (마스터 관리자)' : (adminSession.isRepCoach ? ' (대표코치)' : ' 관리자')) : '';
+  // 대표코치 = 화면 뷰어: 편집 UI(.edit-only)를 CSS로 일괄 숨김
+  const isViewer = !!(adminSession && adminSession.isRepCoach);
+  document.getElementById('app-screen').classList.toggle('viewer-mode', isViewer);
+  const savedUrl = localStorage.getItem('api_url');
+  if (savedUrl) { const el = document.getElementById('api-url-input'); if(el) el.value = savedUrl; }
+  updateApiDot();
+  loadCohorts().then(selectDefaultCohort);
+  // [버그 수정] 재로그인할 때마다 클릭 리스너가 중복 등록되던 문제 방지
+  if (!showApp.navBound) {
+    showApp.navBound = true;
+    document.querySelectorAll('.nav-item').forEach(el => {
+      el.setAttribute('tabindex', '0');
+      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+        el.classList.add('active');
+      });
+    });
+  }
+}
+// ── Admin Login ────────────────────────────────────────────
+let otpRequested = false;
+async function adminRequestOtp() {
+  const name = document.getElementById('admin-name-input').value.trim();
+  if (!name) { showLoginMsg('이름을 입력하세요.', 'error'); return; }
+  const btn = document.getElementById('otp-request-btn');
+  btn.disabled = true; btn.textContent = '발송 중...';
+  const apiUrl = document.getElementById('admin-api-url').value.trim();
+  if (apiUrl) { API_URL = apiUrl; localStorage.setItem('api_url', apiUrl); }
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run
+      .withSuccessHandler(function(result) {
+        btn.disabled = false; btn.textContent = '인증 코드 받기';
+        if (!result || result.result !== 'SENT') {
+          showLoginMsg((result && result.message) || '오류가 발생했습니다.', 'error');
+        } else {
+          showLoginMsg(result.message, 'success');
+          document.getElementById('otp-row').style.display = 'block';
+          otpRequested = true;
+        }
+      })
+      .withFailureHandler(function(e) {
+        btn.disabled = false; btn.textContent = '인증 코드 받기';
+        showLoginMsg('오류: ' + e.message, 'error');
+      })
+      .adminRequestOtp(name);
+    return;
+  }
+  try {
+    if (!API_URL) { showLoginMsg('Apps Script URL을 먼저 입력하세요.', 'error'); return; }
+    const res = await fetch(API_URL, {
+      method: 'POST', headers: {'Content-Type':'text/plain'},
+      body: JSON.stringify({ action: 'adminRequestOtp', name }),
+    });
+    const data = await res.json();
+    if (!data.success || data.data.result !== 'SENT') {
+      showLoginMsg(data.data?.message || '오류가 발생했습니다.', 'error');
+    } else {
+      showLoginMsg(data.data.message, 'success');
+      document.getElementById('otp-row').style.display = 'block';
+      otpRequested = true;
+    }
+  } catch(e) { showLoginMsg('서버 연결 실패: ' + e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '인증 코드 받기'; }
+}
+async function adminVerifyOtp() {
+  const name = document.getElementById('admin-name-input').value.trim();
+  const otp  = document.getElementById('admin-otp-input').value.trim();
+  if (!otp) { showLoginMsg('인증 코드를 입력하세요.', 'error'); return; }
+  const btn = document.getElementById('otp-verify-btn');
+  btn.disabled = true; btn.textContent = '확인 중...';
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run
+      .withSuccessHandler(function(result) {
+        btn.disabled = false; btn.textContent = '로그인';
+        if (!result || result.result !== 'OK') {
+          showLoginMsg((result && result.message) || '인증 실패', 'error');
+        } else {
+          adminSession = { name: result.name, isMaster: !!result.isMaster, isRepCoach: !!result.isRepCoach };
+          sessionStorage.setItem('admin_session', JSON.stringify(adminSession));
+          showApp();
+        }
+      })
+      .withFailureHandler(function(e) {
+        btn.disabled = false; btn.textContent = '로그인';
+        showLoginMsg('오류: ' + e.message, 'error');
+      })
+      .adminVerifyOtp(name, otp);
+    return;
+  }
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST', headers: {'Content-Type':'text/plain'},
+      body: JSON.stringify({ action: 'adminVerifyOtp', name, otp }),
+    });
+    const data = await res.json();
+    if (!data.success || data.data.result !== 'OK') {
+      showLoginMsg(data.data?.message || '인증 실패', 'error');
+    } else {
+      adminSession = { name: data.data.name, isMaster: !!data.data.isMaster, isRepCoach: !!data.data.isRepCoach, token: data.data.token };
+      sessionStorage.setItem('admin_session', JSON.stringify(adminSession));
+      showApp();
+    }
+  } catch(e) { showLoginMsg('서버 연결 실패: ' + e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '로그인'; }
+}
+function showLoginMsg(msg, type) {
+  const el = document.getElementById('login-msg');
+  el.textContent = msg;
+  el.style.color = type === 'error' ? 'var(--danger)' : 'var(--accent2)';
+  el.style.display = 'block';
+}
+async function adminLogout() {
+  if (!await uiConfirm('로그아웃 하시겠습니까?')) return;
+  sessionStorage.removeItem('admin_session');
+  adminSession = null;
+  showAdminLogin();
+}
+// ── API ────────────────────────────────────────────────────
+// 운영 버전은 fetch(웹앱 URL)로 호출한다. 데모는 같은 요청 형식을 브라우저 안의 GAS 실행 환경으로 보낸다.
+// [보안 개선] 모든 요청에 로그인 시 발급받은 토큰을 함께 보낸다.
+async function api(action, body = {}) {
+  const data = await GAS.call(action, { ...body, token: adminSession && adminSession.token });
+  if (!data.success) throw new Error(data.error || '오류 발생');
+  return data.data;
+}
+function saveApiUrl() {
+  const url = document.getElementById('api-url-input').value.trim();
+  if (!url) { toast('URL을 입력하세요', 'error'); return; }
+  API_URL = url;
+  localStorage.setItem('api_url', url);
+  updateApiDot();
+  toast('API URL이 저장되었습니다', 'success');
+  loadCohorts();
+}
+async function testApi() {
+  try {
+    const url = document.getElementById('api-url-input').value.trim();
+    if (!url) { toast('URL을 먼저 입력하세요', 'warn'); return; }
+    API_URL = url;
+    await api('getCohorts');
+    updateApiDot(true);
+    toast('연결 성공!', 'success');
+  } catch(e) {
+    updateApiDot(false);
+    toast('연결 실패: ' + e.message, 'error');
+  }
+}
+function updateApiDot(state) {
+  const dot = document.getElementById('api-dot');
+  const txt = document.getElementById('api-status-text');
+  if (state === true)  { dot.className = 'api-dot ok';    txt.textContent = 'API 연결됨'; }
+  else if (state === false) { dot.className = 'api-dot error'; txt.textContent = 'API 오류'; }
+  else if (API_URL)    { dot.className = 'api-dot ok';    txt.textContent = '데모 백엔드 연결됨'; }
+  else                 { dot.className = 'api-dot';       txt.textContent = 'API 미설정'; }
+}
+// ── Navigation ─────────────────────────────────────────────
+const PAGE_TITLES = {
+  dashboard:'대시보드', attendance:'출결 현황', makeup:'보강인정요청', qrcheckin:'QR 체크인',
+  cohort:'기수 관리', students:'수강생 관리', schedule:'교육일정 관리',
+  adminmgmt:'관리자 계정 관리', settings:'구현 소개', portal:'참가자 포털 관리'
+};
+function goPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  document.getElementById('page-title').textContent = PAGE_TITLES[id] || id;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const navEl = document.getElementById('nav-' + id) || document.querySelector(`.nav-item[onclick*="'${id}'"]`);
+  if (navEl) navEl.classList.add('active');
+  if (id === 'dashboard') loadDashboard();
+  if (id === 'attendance') { loadAttendance(); populateScheduleFilter(); }
+  if (id === 'makeup') { loadMakeupRequests(); loadMakeupEnrollRequests(); }
+  if (id === 'qrcheckin') { populateCohortSelects(); onQrCohortChange(); focusQrInput(); }
+  if (id === 'cohort') renderCohorts();
+  if (id === 'students') { loadStudents(); populateStudentCohorts(); }
+  if (id === 'schedule') { loadSchedules(); populateSchCohorts(); }
+  if (id === 'adminmgmt') loadAdminList();
+  if (id === 'portal') loadPortalPage();
+  if (id === 'settings') renderDemoOutbox();
+  closeSidebar();
+  window.scrollTo(0, 0);
+}
+async function onCohortChange() {
+  currentCohortId = document.getElementById('global-cohort').value;
+  // [버그 수정] 일정·수강생을 다 불러온 뒤 대시보드를 그린다 (이전 기수 일정이 보이던 문제)
+  await Promise.all([loadStudents(), loadSchedules()]);
+  loadDashboard();
+  populateScheduleFilter();
+  populateManualSelects();
+  refreshActivePage();
+  // 대상자별 탭이 열려 있으면 대상자 목록도 갱신
+  const mtab = document.getElementById('att-tab-matrix');
+  if (mtab && mtab.classList.contains('active')) initStudentAttendanceTab();
+}
+// ── Cohorts ────────────────────────────────────────────────
+let cohortStudentCounts = {};
+async function loadCohorts() {
+  try {
+    cohorts = await api('getCohorts');
+    // [버그 수정] 기수별 수강생 수를 '현재 선택 기수'가 아닌 전체 수강생 기준으로 계산
+    try {
+      const all = await api('getStudents', {});
+      cohortStudentCounts = {};
+      all.filter(s => s['상태'] === '활성').forEach(s => { cohortStudentCounts[s['기수ID']] = (cohortStudentCounts[s['기수ID']] || 0) + 1; });
+    } catch(e) {}
+    renderCohorts();
+    populateCohortSelects();
+  } catch(e) { /* silent */ }
+}
+function renderCohorts() {
+  const tbody = document.getElementById('cohort-tbody');
+  if (!cohorts.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">등록된 기수가 없습니다</td></tr>'; return; }
+  tbody.innerHTML = cohorts.map(c => {
+    const stuCount = cohortStudentCounts[c['기수ID']] || 0;
+    return `<tr>
+      <td><b>${c['기수명']}</b>${c['설명'] ? `<br><span class="text-sm">${c['설명']}</span>` : ''}</td>
+      <td>${fmt(c['시작일'])}</td><td>${fmt(c['종료일'])}</td>
+      <td><span class="badge badge-blue">${stuCount}명</span></td>
+      <td class="edit-only"><button class="btn btn-sm btn-danger" onclick="deleteCohort('${c['기수ID']}')">삭제</button></td>
+    </tr>`;
+  }).join('');
+}
+function populateCohortSelects() {
+  const opts = cohorts.map(c => `<option value="${c['기수ID']}">${c['기수명']}</option>`).join('');
+  ['global-cohort','add-stu-cohort','bulk-cohort','qr-cohort'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const cur = el.value;
+    el.innerHTML = (id === 'global-cohort' ? '<option value="">기수 선택...</option>' : '<option value="">선택</option>') + opts;
+    if (cur) el.value = cur;
+  });
+}
+async function saveCohort() {
+  const name = document.getElementById('cohort-name').value.trim();
+  const start = document.getElementById('cohort-start').value;
+  const end = document.getElementById('cohort-end').value;
+  const desc = document.getElementById('cohort-desc').value.trim();
+  if (!name || !start || !end) { toast('기수명, 시작일, 종료일은 필수입니다', 'error'); return; }
+  try {
+    await api('addCohort', { name, startDate: start, endDate: end, desc });
+    toast('기수가 등록되었습니다', 'success');
+    closeModal('modal-add-cohort');
+    await loadCohorts();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deleteCohort(id) {
+  if (!await uiConfirm('기수를 삭제하시겠습니까? 관련 수강생/일정 데이터는 유지됩니다.')) return;
+  try {
+    await api('deleteCohort', { cohortId: id });
+    toast('삭제되었습니다', 'success');
+    await loadCohorts();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── Students ───────────────────────────────────────────────
+let currentModuleStatus = [];
+async function loadStudents() {
+  if (!currentCohortId) return;
+  try {
+    students = await api('getStudents', { cohortId: currentCohortId });
+    cohortStudentCounts[currentCohortId] = students.filter(s => s['상태'] === '활성').length;
+    try { currentModuleStatus = (await api('getModuleStatus', { cohortId: currentCohortId })).modules || []; }
+    catch(e) { currentModuleStatus = []; }
+    renderStudents();
+  } catch(e) { toast(e.message, 'error'); }
+}
+function populateStudentCohorts() { populateCohortSelects(); }
+function renderStudents() {
+  const tbody = document.getElementById('students-tbody');
+  if (!students.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">등록된 수강생이 없습니다</td></tr>'; return; }
+  const dueModules = currentModuleStatus.filter(m => m.state === 'confirm' || m.state === 'done');
+  tbody.innerHTML = students.map(s => {
+    const cohort = cohorts.find(c => c['기수ID'] === s['기수ID']);
+    const moduleChks = dueModules.map(m => {
+      const checked = s['수료_' + m.code] === 'Y';
+      return `<label class="module-chk-label edit-only" title="${m.label}"><input type="checkbox" class="module-chk" data-student="${s['수강생ID']}" data-module="${m.code}" ${checked?'checked':''}>${m.code}</label>`;
+    }).join('');
+    return `<tr>
+      <td><b>${s['이름']}</b></td>
+      <td>${s['휴대폰']}</td>
+      <td>${cohort ? cohort['기수명'] : s['기수ID']}</td>
+      <td><span class="badge ${s['상태']==='활성'?'badge-green':'badge-gray'}">${s['상태']}</span></td>
+      <td class="text-sm">${fmt(s['등록일시'])}</td>
+      <td>
+        <div class="btn-group">
+          <button class="btn btn-sm" onclick="showStudentQr(${jsArg(s['수강생ID'])},${jsArg(s['이름'])},${jsArg(s['QR코드'])})">QR</button>
+          <button class="btn btn-sm edit-only" onclick="downloadStudentQrJpg(${jsArg(s['이름'])},${jsArg(s['QR코드'])})">🖼 JPG</button>
+          <button class="btn btn-sm edit-only" onclick="regenerateStudentQr(${jsArg(s['수강생ID'])},${jsArg(s['이름'])})">🔄 재발급</button>
+          <button class="btn btn-sm btn-danger edit-only" onclick="deleteStudent('${s['수강생ID']}')">삭제</button>
+          ${moduleChks}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  populateManualSelects();
+}
+async function addStudent() {
+  const name = document.getElementById('add-stu-name').value.trim();
+  const phone = document.getElementById('add-stu-phone').value.trim();
+  const cohortId = document.getElementById('add-stu-cohort').value;
+  if (!name || !phone || !cohortId) { toast('이름, 휴대폰, 기수를 모두 입력하세요', 'error'); return; }
+  try {
+    await api('addStudent', { name, phone, cohortId });
+    toast(name + '님이 등록되었습니다', 'success');
+    document.getElementById('add-stu-name').value = '';
+    document.getElementById('add-stu-phone').value = '';
+    await loadStudents();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deleteStudent(id) {
+  if (!await uiConfirm('수강생을 삭제하시겠습니까?')) return;
+  try {
+    await api('deleteStudent', { studentId: id });
+    toast('삭제되었습니다', 'success');
+    await loadStudents();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ══════════════════════════════════════════════════════════════
+//  QR 체크인 (USB QR리더기 방식)
+//  ─ 한/영 전환 없이 항상 인식되도록 하는 구조 ─
+//  ① 화면에 포커스를 받는 <input>을 두지 않는다. 한글 IME는 편집 가능한
+//     요소에 포커스가 있을 때만 조합을 시작하므로, 대상 자체를 없애면
+//     한글 상태여도 조합이 발생하지 않는다.
+//  ② 키 입력은 document 레벨에서 capture 단계로 가로채고, 문자는
+//     e.key(=IME 영향을 받음)가 아니라 e.code(=물리적 키 위치)로 조립한다.
+//     한글 IME 조합 중에는 e.key가 'Process'/keyCode 229로 오지만
+//     e.code는 항상 'KeyA' 같은 물리 키 값을 그대로 유지한다.
+//  ③ QR 값은 항상 영문 대문자+숫자이므로 조립 결과를 대문자로 확정한다.
+// ══════════════════════════════════════════════════════════════
+let qrScanBusy = false;
+let qrScanLocked = false;
+let qrScanBuffer = '';
+const QR_SCAN_COOLDOWN_MS = 2000; // 결과 표시 후 다음 스캔을 받기까지 대기 시간(밀리초). 필요시 이 값만 조절하세요.
+async function onQrCohortChange() {
+  const cohortId = document.getElementById('qr-cohort').value;
+  const schSel = document.getElementById('qr-schedule');
+  if (!cohortId) { schSel.innerHTML = '<option value="">기수를 선택하세요</option>'; return; }
+  try {
+    const allSch = await api('getSchedules', { cohortId });
+    const today = todayLocalStr();
+    const todaySch = allSch.filter(s => String(s['교육일']).substring(0,10) === today);
+    if (!todaySch.length) {
+      schSel.innerHTML = '<option value="">오늘 일정이 없습니다</option>';
+      return;
+    }
+    schSel.innerHTML = todaySch.map(s => `<option value="${s['일정ID']}" data-date="${String(s['교육일']).substring(0,10)}">${s['교육명']} (${s['시작시간']}~${s['종료시간']})</option>`).join('');
+  } catch(e) { toast(e.message, 'error'); }
+  finally { focusQrInput(); }
+}
+// 물리적으로 눌린 키(e.code)를 기준으로 문자를 직접 조립.
+// QR 값은 대문자+숫자 조합이므로 알파벳은 항상 대문자로 확정한다.
+function physicalKeyToChar(e) {
+  const code = e.code;
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+  if (code === 'Minus') return e.shiftKey ? '_' : '-';
+  if (code === 'Equal') return e.shiftKey ? '+' : '=';
+  return null; // 그 외 키는 QR 값에 쓰이지 않으므로 무시
+}
+// capture 단계에서 가로채 select 등 다른 요소가 키를 먼저 소비하지 못하게 한다
+document.addEventListener('keydown', function(e) {
+  const page = document.getElementById('page-qrcheckin');
+  if (!page || !page.classList.contains('active')) return; // QR 체크인 화면일 때만 동작
+  const tag = ((e.target && e.target.tagName) || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return; // 혹시 다른 입력창을 쓰는 경우 방해하지 않음
+  if (qrScanLocked) { e.preventDefault(); return; } // 처리(쿨다운) 중에는 모든 입력 무시 — 우다다 방지
+  if (e.repeat) { e.preventDefault(); return; } // 키 자동반복(long-press) 이벤트 무시 — 문자 중복 삽입 방지
+  if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+    e.preventDefault();
+    const val = qrScanBuffer.trim().toUpperCase();
+    qrScanBuffer = '';
+    renderQrBuffer();
+    if (qrScanBusy) return;
+    if (val) onQrDecoded(val);
+    return;
+  }
+  const ch = physicalKeyToChar(e);
+  if (ch !== null) {
+    e.preventDefault(); // 브라우저 기본 입력(한글 IME 조합 포함)을 차단하고 직접 문자를 구성
+    qrScanBuffer += ch;
+    renderQrBuffer();
+  }
+}, true);
+// 스캔 대기 박스 표시 갱신
+function renderQrBuffer(pausedMsg) {
+  const el = document.getElementById('qr-scan-input');
+  if (!el) return;
+  if (pausedMsg) {
+    el.textContent = pausedMsg;
+    el.style.color = 'var(--text3)'; el.style.background = 'var(--surface2)';
+  } else if (qrScanBuffer) {
+    el.textContent = qrScanBuffer;
+    el.style.color = 'var(--text1)'; el.style.background = 'var(--surface)';
+  } else {
+    el.textContent = '스캐너로 QR을 스캔하면 자동 인식됩니다';
+    el.style.color = 'var(--text3)'; el.style.background = 'var(--surface)';
+  }
+}
+// 입력 포커스를 어떤 편집 요소에도 두지 않는다 → IME가 조합할 대상이 사라져
+// 한/영 상태와 무관하게 항상 물리 키 기준으로만 인식된다.
+function focusQrInput() {
+  qrScanBuffer = '';
+  renderQrBuffer();
+  setTimeout(() => {
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();
+  }, 60);
+}
+// 처리~쿨다운 동안 추가 스캔이 아예 접수되지 않도록 잠금
+function lockQrInput(pausedMsg) {
+  qrScanLocked = true;
+  qrScanBuffer = '';
+  renderQrBuffer(pausedMsg || '처리 중입니다. 잠시만 기다려주세요...');
+}
+function unlockQrInput() {
+  qrScanLocked = false;
+  focusQrInput();
+}
+async function onQrDecoded(decodedText) {
+  if (qrScanBusy) return;
+  qrScanBusy = true;
+  lockQrInput('처리 중입니다. 잠시만 기다려주세요...');
+  const schSel = document.getElementById('qr-schedule');
+  const scheduleId = schSel.value;
+  if (!scheduleId) {
+    setQrFeedback('오늘의 교육 일정을 먼저 선택하세요', 'error');
+    showQrResultPopup('error', '', '오늘의 교육 일정을 먼저 선택하세요');
+    qrScanBusy = false;
+    unlockQrInput();
+    return;
+  }
+  const dateStr = schSel.options[schSel.selectedIndex]?.dataset.date || '';
+  try {
+    const result = await api('checkInByQR', { qrCode: decodedText, scheduleId });
+    if (result.result === 'OK') {
+      setQrFeedback('✓ ' + result.name + ' 님 참석 처리되었습니다', 'ok');
+      addQrLog(result.name, '참석 처리', decodedText);
+      showQrResultPopup('ok', result.name, formatDateWithDow(dateStr) + ' 출석 확인되셨습니다');
+    } else if (result.result === 'DUP') {
+      setQrFeedback(result.name + ' 님은 이미 처리되었습니다', 'dup');
+      addQrLog(result.name, '중복(이미 처리됨)', decodedText);
+      showQrResultPopup('dup', result.name, '이미 출석 확인되셨습니다');
+    } else {
+      setQrFeedback(result.message || '인식할 수 없는 QR입니다', 'error');
+      addQrLog(result.name || '-', result.message || '오류', decodedText);
+      showQrResultPopup('error', result.name || '', result.message || '인식할 수 없는 QR입니다');
+    }
+  } catch(e) {
+    setQrFeedback('처리 중 오류: ' + e.message, 'error');
+    showQrResultPopup('error', '', '처리 중 오류: ' + e.message);
+  } finally {
+    // 결과가 화면(팝업)에 표시된 채로 QR_SCAN_COOLDOWN_MS만큼 스캔을 완전히 정지시킨 뒤 재개
+    lockQrInput('결과 확인 중... 잠시 후 다음 스캔이 가능합니다');
+    setTimeout(() => {
+      qrScanBusy = false;
+      unlockQrInput();
+      setQrFeedback('', '');
+      closeModal('modal-qr-result');
+    }, QR_SCAN_COOLDOWN_MS);
+  }
+}
+// "M/D(요일)" 형식으로 날짜 포맷 (순수 정수 연산 기반 dowFromYMD 재사용, Date 객체 미사용)
+function formatDateWithDow(dateStr) {
+  if (!dateStr || dateStr.length < 10) return '';
+  const DOW = ['일','월','화','수','목','금','토'];
+  const y = parseInt(dateStr.substring(0,4), 10);
+  const m = parseInt(dateStr.substring(5,7), 10);
+  const d = parseInt(dateStr.substring(8,10), 10);
+  const dow = dowFromYMD(y, m, d);
+  return m + '/' + d + '(' + DOW[dow] + ')';
+}
+// 출석 확인 결과를 큰 팝업으로 표시
+function showQrResultPopup(type, name, message) {
+  const icon = document.getElementById('qr-result-icon');
+  const title = document.getElementById('qr-result-title');
+  const sub = document.getElementById('qr-result-sub');
+  if (type === 'ok') {
+    icon.textContent = '✓'; icon.style.color = 'var(--accent2)';
+    title.textContent = name + '님, ' + message;
+    title.style.color = 'var(--accent2)';
+    sub.textContent = '';
+  } else if (type === 'dup') {
+    icon.textContent = 'ℹ'; icon.style.color = 'var(--warn)';
+    title.textContent = name + '님, ' + message;
+    title.style.color = 'var(--warn)';
+    sub.textContent = '';
+  } else {
+    icon.textContent = '✕'; icon.style.color = 'var(--danger)';
+    title.textContent = name ? (name + '님, 처리에 실패했습니다') : '처리에 실패했습니다';
+    title.style.color = 'var(--danger)';
+    sub.textContent = message || '';
+  }
+  openModal('modal-qr-result');
+}
+function setQrFeedback(msg, type) {
+  const el = document.getElementById('qr-scan-feedback');
+  el.textContent = msg;
+  el.style.color = type === 'ok' ? '#1a7f37' : type === 'error' ? '#c0392b' : type === 'dup' ? '#b8960c' : '';
+}
+function addQrLog(name, resultText, qrText) {
+  const tbody = document.getElementById('qr-scan-log');
+  if (tbody.querySelector('.empty')) tbody.innerHTML = '';
+  const row = document.createElement('tr');
+  row.innerHTML = `<td class="text-sm">${new Date().toLocaleTimeString('ko-KR')}</td><td><b>${name}</b></td><td>${resultText}</td><td class="mono">${qrText || ''}</td>`;
+  tbody.prepend(row);
+}
+// ── 학습자 개인 QR ───────────────────────────────────────────
+let currentQrStudent = null;
+function showStudentQr(studentId, name, qrCode) {
+  currentQrStudent = { studentId, name, qrCode };
+  document.getElementById('qr-modal-name').textContent = name + ' 학습자 QR';
+  document.getElementById('qr-modal-text').textContent = qrCode;
+  const canvasEl = document.getElementById('qr-modal-canvas');
+  canvasEl.innerHTML = '';
+  // 231 = 21모듈 × 11px (정수 배수라 모듈 경계가 흐려지지 않음)
+  // correctLevel M: 모듈 수는 버전1(21×21) 그대로 유지하면서 오염/글레어 내성만 향상
+  new QRCode(canvasEl, { text: qrCode, width: 231, height: 231, correctLevel: QRCode.CorrectLevel.M });
+  openModal('modal-student-qr');
+}
+function printSingleQr() {
+  if (!currentQrStudent) return;
+  demoQrSheet([currentQrStudent]);
+}
+function printAllQr() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  if (!students.length) { toast('해당 기수에 등록된 수강생이 없습니다', 'warn'); return; }
+  const list = students.map(s => ({ studentId: s['수강생ID'], name: s['이름'], qrCode: s['QR코드'] }));
+  demoQrSheet(list);
+}
+// ══════════════════════════════════════════════════════════════
+//  QR 이미지(JPG) 저장
+//  ─ 스캐너 인식률을 좌우하는 3요소를 코드로 고정한다 ─
+//  ① 충분한 흰 여백(Quiet Zone): QR 규격 최소 4모듈 이상
+//  ② 고해상도 렌더링 + 보간 끄기: 모듈 경계가 뭉개지지 않도록
+//  ③ 상단에 학습자 이름, 하단에 QR 문자열을 함께 인쇄
+// ══════════════════════════════════════════════════════════════
+const QR_JPG = {
+  MODULE_PX: 30,   // 모듈 1개당 픽셀 수 (21모듈 × 30px = 630px)
+  MODULES:   21,   // 현재 QR 값(13바이트)은 버전1 = 21×21 모듈
+  MARGIN_MODULES: 5, // 흰 여백 = 5모듈 (규격 최소 4모듈보다 여유 있게)
+  NAME_H:   150,   // 상단 이름 영역 높이
+  CODE_H:    70,   // 하단 QR 문자열 영역 높이
+};
+// qrcodejs로 QR을 화면 밖에 렌더링한 뒤 그 노드를 반환
+function renderQrNode(text, sizePx) {
+  return new Promise((resolve, reject) => {
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:-99999px;top:0;';
+    document.body.appendChild(holder);
+    try {
+      new QRCode(holder, { text, width: sizePx, height: sizePx, correctLevel: QRCode.CorrectLevel.M });
+    } catch(e) { holder.remove(); reject(e); return; }
+    setTimeout(() => {
+      const cv = holder.querySelector('canvas');
+      const im = holder.querySelector('img');
+      const done = node => resolve({ node, cleanup: () => holder.remove() });
+      if (cv) { done(cv); return; }
+      if (im) {
+        if (im.complete && im.naturalWidth) { done(im); }
+        else { im.onload = () => done(im); im.onerror = () => { holder.remove(); reject(new Error('QR 렌더링 실패')); }; }
+        return;
+      }
+      holder.remove();
+      reject(new Error('QR 렌더링 실패'));
+    }, 80);
+  });
+}
+// 이름 + QR + 코드문자열이 흰 배경 위에 합성된 JPG DataURL 생성
+async function buildQrJpgDataUrl(name, qrCode) {
+  const QRPX   = QR_JPG.MODULE_PX * QR_JPG.MODULES;          // 630
+  const MARGIN = QR_JPG.MODULE_PX * QR_JPG.MARGIN_MODULES;   // 150 (흰 여백)
+  const { node, cleanup } = await renderQrNode(qrCode, QRPX);
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch(e) {}
+  const W = QRPX + MARGIN * 2;
+  const H = QR_JPG.NAME_H + QRPX + QR_JPG.CODE_H + MARGIN * 2;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  // JPG는 투명을 지원하지 않으므로 흰 배경을 반드시 먼저 채운다
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  // 상단: 학습자 이름
+  ctx.fillStyle = '#000000';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 72px "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+  ctx.fillText(name, W / 2, MARGIN + QR_JPG.NAME_H / 2);
+  // 중앙: QR (보간을 꺼서 모듈 경계를 각지게 유지)
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(node, MARGIN, MARGIN + QR_JPG.NAME_H, QRPX, QRPX);
+  // 하단: QR 문자열 (인식 실패 시 관리자가 수기 입력할 수 있도록)
+  ctx.fillStyle = '#555555';
+  ctx.font = '36px "DM Mono", Consolas, monospace';
+  ctx.fillText(qrCode, W / 2, MARGIN + QR_JPG.NAME_H + QRPX + QR_JPG.CODE_H / 2);
+  cleanup();
+  return cv.toDataURL('image/jpeg', 0.95);
+}
+function downloadDataUrl(dataUrl, filename) {
+  demoSaveImage(dataUrl, filename); // 다운로드를 시도하고, 막힌 환경에서는 미리보기로 보여준다
+}
+function safeFileName(s) {
+  return String(s || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+}
+// 수강생 1명 QR JPG 저장
+async function downloadStudentQrJpg(name, qrCode) {
+  if (!qrCode) { toast('QR코드 값이 없습니다', 'error'); return; }
+  try {
+    const url = await buildQrJpgDataUrl(name, qrCode);
+    downloadDataUrl(url, `QR_${safeFileName(name)}_${qrCode}.jpg`);
+    toast(name + ' 님 QR 이미지가 저장되었습니다', 'success');
+  } catch(e) { toast('QR 이미지 생성 실패: ' + e.message, 'error'); }
+}
+// QR 모달에서 현재 표시중인 학습자 JPG 저장
+function downloadCurrentQrJpg() {
+  if (!currentQrStudent) return;
+  downloadStudentQrJpg(currentQrStudent.name, currentQrStudent.qrCode);
+}
+// 기수 전체 QR JPG 일괄 저장 (1인 1파일)
+async function downloadAllQrJpg() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  if (!students.length) { toast('해당 기수에 등록된 수강생이 없습니다', 'warn'); return; }
+  if (!await uiConfirm(`${students.length}명의 QR 이미지를 각각 JPG 파일로 저장합니다.\n\n브라우저가 "여러 파일 다운로드를 허용하시겠습니까?"라고 물으면 [허용]을 눌러주세요.\n계속하시겠습니까?`)) return;
+  let ok = 0, fail = 0;
+  for (const s of students) {
+    try {
+      const url = await buildQrJpgDataUrl(s['이름'], s['QR코드']);
+      downloadDataUrl(url, `QR_${safeFileName(s['이름'])}_${s['QR코드']}.jpg`);
+      ok++;
+      await new Promise(r => setTimeout(r, 350)); // 브라우저의 연속 다운로드 차단 방지
+    } catch(e) { fail++; }
+  }
+  toast(`QR 이미지 ${ok}건 저장 완료${fail ? ` (실패 ${fail}건)` : ''}`, fail ? 'warn' : 'success');
+}
+// ── QR 재발급 (개인 / 일괄) ─────────────────────────────────
+async function regenerateStudentQr(studentId, name) {
+  if (!await uiConfirm(name + ' 님의 QR코드를 새로 발급하시겠습니까?\n\n기존에 발급된 QR/바코드는 즉시 무효화되어 더 이상 인식되지 않습니다.')) return;
+  try {
+    const result = await api('regenerateQrCode', { studentId });
+    if (result.result !== 'OK') { toast(result.message || '재발급 실패', 'error'); return; }
+    toast(name + ' 님의 QR코드가 재발급되었습니다', 'success');
+    await loadStudents();
+    if (await uiConfirm('재발급된 QR을 바로 인쇄하시겠습니까?\n(취소를 누르면 JPG 이미지로 저장할지 다시 묻습니다)')) {
+      demoQrSheet([{ studentId: result.studentId, name: result.name, qrCode: result.qrCode }]);
+    } else if (await uiConfirm('재발급된 QR을 JPG 이미지로 저장하시겠습니까?')) {
+      await downloadStudentQrJpg(result.name, result.qrCode);
+    }
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function regenerateAllQr() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  if (!await uiConfirm('해당 기수의 모든 활성 수강생 QR코드를 새로 발급하시겠습니까?\n\n기존에 발급된 QR/바코드는 즉시 무효화되어 더 이상 인식되지 않습니다. 재발급 후에는 새 QR을 다시 인쇄/배포해야 합니다.')) return;
+  try {
+    const result = await api('regenerateQrCodesBulk', { cohortId: currentCohortId });
+    toast(`${result.count}명의 QR코드가 재발급되었습니다`, 'success');
+    await loadStudents();
+    if (result.count > 0 && await uiConfirm('재발급된 QR을 바로 인쇄하시겠습니까?')) {
+      demoQrSheet(result.students.map(s => ({ studentId: s.studentId, name: s.name, qrCode: s.qrCode })));
+    }
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── 모듈별 수료 현황 업데이트 (수강생 관리 화면) ─────────────
+async function updateModuleCompletion() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  const chks = Array.from(document.querySelectorAll('.module-chk'));
+  if (!chks.length) { toast('현재 처리 대상인 모듈이 없습니다 (기준일이 지난 모듈이 없음)', 'warn'); return; }
+  if (!await uiConfirm('현재 체크된 대상은 수료로, 체크되지 않은 대상은 미수료로 저장됩니다.\n계속하시겠습니까?')) return;
+  const updates = chks.map(c => ({ studentId: c.dataset.student, module: c.dataset.module, completed: c.checked }));
+  try {
+    const result = await api('updateModuleCompletion', { cohortId: currentCohortId, updates });
+    toast(`${result.updated}건의 수료 현황이 저장되었습니다`, 'success');
+    await loadStudents();
+    loadModuleStatusDashboard();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// 인쇄용 HTML. .qr-box의 padding이 흰 여백(Quiet Zone) 역할을 한다.
+function buildQrPrintHtml(list) {
+  const cards = list.map(s => `<div class="qr-card"><div class="qr-name">${s.name}</div><div class="qr-box" id="qrp_${s.studentId}"></div><div class="qr-text">${s.qrCode}</div></div>`).join('');
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>QR 인쇄</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
+    <style>
+      body{font-family:sans-serif;padding:20px;}
+      .qr-grid{display:flex;flex-wrap:wrap;gap:16px;}
+      .qr-card{border:1px solid #ccc;border-radius:6px;padding:14px;text-align:center;width:330px;}
+      .qr-name{font-weight:700;font-size:20px;margin-bottom:8px;}
+      .qr-box{display:flex;justify-content:center;background:#fff;padding:44px;}
+      .qr-box canvas,.qr-box img{image-rendering:crisp-edges;image-rendering:pixelated;}
+      .qr-text{font-family:monospace;font-size:13px;color:#555;margin-top:8px;word-break:break-all;}
+      @media print{ .qr-card{break-inside:avoid;} }
+    </style></head>
+    <body><div class="qr-grid">${cards}</div>
+    <script>
+      const list = ${JSON.stringify(list)};
+      list.forEach(s => new QRCode(document.getElementById('qrp_'+s.studentId), { text: s.qrCode, width:231, height:231, correctLevel: QRCode.CorrectLevel.M }));
+      window.onload = () => setTimeout(() => window.print(), 400);
+    <\/script></body></html>`;
+}
+function downloadTemplate() {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['이름','휴대폰번호'],
+    ['홍길동','010-1234-5678'],
+    ['김영희','010-9876-5432'],
+  ]);
+  ws['!cols'] = [{wch:12},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, ws, '수강생목록');
+  XLSX.writeFile(wb, '수강생_등록양식.xlsx');
+  toast('양식 다운로드 완료', 'success');
+}
+document.addEventListener('change', function(e) {
+  if (e.target.id === 'bulk-file') previewBulk(e.target.files[0]);
+});
+function previewBulk(file) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, { type: 'binary' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    bulkData = rows.slice(1).filter(r => r[0]).map(r => ({ name: String(r[0]).trim(), phone: String(r[1]||'').trim() }));
+    const preview = document.getElementById('bulk-preview');
+    preview.innerHTML = `<div class="card"><div class="card-header"><span class="card-title">미리보기 (${bulkData.length}명)</span></div><div class="card-body" style="padding:0"><div class="table-wrap"><table><thead><tr><th>이름</th><th>휴대폰</th></tr></thead><tbody>${bulkData.slice(0,10).map(s=>`<tr><td>${s.name}</td><td>${s.phone}</td></tr>`).join('')}${bulkData.length>10?`<tr><td colspan="2" class="text-sm">... 외 ${bulkData.length-10}명</td></tr>`:''}</tbody></table></div></div></div>`;
+  };
+  reader.readAsBinaryString(file);
+}
+async function uploadBulk() {
+  const cohortId = document.getElementById('bulk-cohort').value;
+  if (!cohortId) { toast('기수를 선택하세요', 'error'); return; }
+  if (!bulkData.length) { toast('파일을 먼저 업로드하세요', 'error'); return; }
+  try {
+    const result = await api('addStudentsBulk', { students: bulkData, cohortId });
+    toast(result.length + '명이 등록되었습니다', 'success');
+    bulkData = [];
+    document.getElementById('bulk-file').value = '';
+    document.getElementById('bulk-preview').innerHTML = '';
+    await loadStudents();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── Schedules ──────────────────────────────────────────────
+let allSchedulesForLinking = [];
+async function loadSchedules() {
+  if (!currentCohortId) return;
+  try {
+    schedules = await api('getSchedules', { cohortId: currentCohortId });
+    try { allSchedulesForLinking = await api('getSchedules', {}); } catch(e) { allSchedulesForLinking = []; }
+    renderSchedules();
+    populateManualSelects();
+    populateBulkAttSchedule();
+    loadModuleConfig();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── 모듈별 수료 판정 기간 설정 ─────────────────────────────
+let moduleConfigCache = [];
+async function loadModuleConfig() {
+  if (!currentCohortId) return;
+  try {
+    moduleConfigCache = await api('getModuleConfig', { cohortId: currentCohortId });
+    renderModuleConfigRows();
+  } catch(e) { /* silent */ }
+}
+function renderModuleConfigRows() {
+  const box = document.getElementById('module-config-rows');
+  if (!box) return;
+  const today = todayLocalStr();
+  box.innerHTML = (moduleConfigCache || []).map((m, i) => {
+    const end = m['종료일'] || '';
+    const badge = !end ? '<span class="badge badge-gray">종료일 미설정</span>'
+      : (today >= end ? '<span class="badge badge-green">판정 가능</span>'
+                      : '<span class="badge badge-blue">종료 전</span>');
+    return `<div class="form-grid form-grid-2" style="align-items:end;margin-bottom:10px">
+      <div class="form-group">
+        <label class="form-label">${m.label} <span class="text-sm">(${m.code})</span> ${badge}</label>
+        <div class="btn-group">
+          <input type="date" class="form-control mod-start" data-code="${m.code}" value="${m['시작일']||''}" style="width:170px">
+          <span style="align-self:center">~</span>
+          <input type="date" class="form-control mod-end" data-code="${m.code}" value="${end}" style="width:170px">
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+async function saveModuleConfigUI() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'error'); return; }
+  const starts = document.querySelectorAll('#module-config-rows .mod-start');
+  const ends = document.querySelectorAll('#module-config-rows .mod-end');
+  const byCode = {};
+  starts.forEach(el => { byCode[el.dataset.code] = byCode[el.dataset.code] || {}; byCode[el.dataset.code]['시작일'] = el.value; });
+  ends.forEach(el => { byCode[el.dataset.code] = byCode[el.dataset.code] || {}; byCode[el.dataset.code]['종료일'] = el.value; });
+  const configs = Object.keys(byCode).map(code => ({ code, '시작일': byCode[code]['시작일']||'', '종료일': byCode[code]['종료일']||'' }));
+  // 시작일이 종료일보다 뒤인 경우 방지
+  for (const c of configs) if (c['시작일'] && c['종료일'] && c['시작일'] > c['종료일']) { toast('시작일이 종료일보다 늦은 모듈이 있습니다', 'error'); return; }
+  try {
+    await api('saveModuleConfig', { cohortId: currentCohortId, configs });
+    toast('모듈 기간이 저장되었습니다', 'success');
+    loadModuleConfig();
+    loadDashboard();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// 날짜/시간: Code.gs가 이미 "YYYY-MM-DD"/"HH:MM" 텍스트로 전송 → 여기서도 substring만 사용
+function renderSchedules() {
+  const list = document.getElementById('schedule-list');
+  if (!schedules.length) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">◷</div><div class="empty-text">등록된 일정이 없습니다</div></div>';
+    return;
+  }
+  const today = todayLocalStr();
+  const DOW = ['일','월','화','수','목','금','토'];
+  const sorted = [...schedules].sort((a,b) => {
+    const da = String(a['교육일']||'').substring(0,10);
+    const db = String(b['교육일']||'').substring(0,10);
+    return da.localeCompare(db);
+  });
+  list.innerHTML = sorted.map(s => {
+    const d = String(s['교육일']||'').substring(0,10); // "YYYY-MM-DD"
+    const st = String(s['시작시간']||'').substring(0,5);
+    const et = String(s['종료시간']||'').substring(0,5);
+    const place = String(s['장소']||'').trim();
+    const instr = String(s['강사명']||'').trim();
+    const materialsStr = String(s['교재종류']||'').trim();
+    const prep = String(s['준비물']||'').trim();
+    const memo = String(s['메모']||'').trim();
+    let mon = '', day = '', dowStr = '', dow = -1;
+    if (d.length >= 10) {
+      const y  = parseInt(d.substring(0,4), 10);
+      const mo1 = parseInt(d.substring(5,7), 10); // 1-based
+      const dy = parseInt(d.substring(8,10), 10);
+      mon = mo1;
+      day = dy;
+      dow = dowFromYMD(y, mo1, dy); // 순수 정수 연산 (Date 객체 미사용)
+      dowStr = DOW[dow];
+    }
+    const isToday = d === today;
+    const badgeCls = isToday ? 'today-badge' : dow === 6 ? 'sat' : dow === 0 ? 'sun' : '';
+    const mkMethods = String(s['보강방법']||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const mkLinked = s['보강연계일정ID'] || '';
+    const mkEtc = String(s['보강기타내용']||'').trim();
+    const mkEtcAttr = mkEtc.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const otherOpts = allSchedulesForLinking
+      .filter(o => o['기수ID'] !== currentCohortId)
+      .map(o => {
+        const oc = cohorts.find(c => c['기수ID'] === o['기수ID']);
+        const label = (oc?oc['기수명']:o['기수ID']) + ' / ' + String(o['교육일']).substring(0,10) + ' ' + o['교육명'];
+        return `<option value="${o['일정ID']}" ${mkLinked===o['일정ID']?'selected':''}>${label}</option>`;
+      }).join('');
+    const makeupBlock = `
+        <div class="makeup-info-block" data-schedule="${s['일정ID']}" style="margin-top:6px;padding:8px;background:var(--bg);border-radius:var(--radius-sm);">
+          <div class="text-sm" style="font-weight:600;margin-bottom:4px;">보강 방법</div>
+          <div class="btn-group" style="gap:10px;">
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" class="mk-method" value="ONLINE" ${mkMethods.includes('ONLINE')?'checked':''}>온라인 강의 수강</label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" class="mk-method" value="OPEN" ${mkMethods.includes('OPEN')?'checked':''}>공개과정 수강</label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" class="mk-method mk-next" value="NEXT" ${mkMethods.includes('NEXT')?'checked':''}>차기 기수 수강</label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" class="mk-method mk-etc" value="ETC" ${mkMethods.includes('ETC')?'checked':''}>기타</label>
+          </div>
+            <select class="form-control mk-linked-select mt-12" style="display:${mkMethods.includes('NEXT')?'block':'none'};max-width:360px;">
+            <option value="">연계 일정 선택</option>
+            ${otherOpts}
+          </select>
+          <input type="text" class="form-control mk-etc-text mt-12" style="display:${mkMethods.includes('ETC')?'block':'none'};max-width:360px;" placeholder="기타 보강 방법 안내 문구 (학습자에게 이 내용만 표시됩니다)" value="${mkEtcAttr}">
+        </div>`;
+    return `<div class="schedule-item ${isToday?'schedule-today':''}" id="sch-item-${s['일정ID']}">
+      <div class="schedule-date-badge ${badgeCls}">
+        <div class="sday">${mon}/${day}</div>
+        <div class="sdow">(${dowStr})</div>
+      </div>
+      <div class="schedule-info">
+        <div class="schedule-title" id="sch-title-${s['일정ID']}">${s['교육명']}${isToday?' <span class="badge badge-green">오늘</span>':''}</div>
+        <div class="schedule-meta" id="sch-meta-${s['일정ID']}">${st} ~ ${et}${place?' · '+place:''}</div>
+        ${instr?`<div class="text-sm" style="margin-top:2px;">강사: ${instr}</div>`:''}
+        ${materialsStr?`<div class="text-sm" style="margin-top:2px;">교재: ${materialsStr.split(',').map(m=>`<span class="badge badge-blue" style="margin-right:4px;">${m}</span>`).join('')}</div>`:''}
+        ${(prep||memo)?`<div class="text-sm" style="margin-top:4px;color:var(--text3);">${prep?'준비물: '+prep+'  ':''}${memo?'· 메모: '+memo:''}</div>`:''}
+        ${makeupBlock}
+      </div>
+      <div class="btn-group edit-only">
+        <button class="btn btn-sm" onclick="openEditSchedule('${s['일정ID']}')">수정</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteSchedule('${s['일정ID']}')">삭제</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+// 차기 기수 수강 체크박스 토글 시 연계 일정 선택창 표시/숨김
+document.addEventListener('change', function(e) {
+  if (e.target.classList && e.target.classList.contains('mk-next')) {
+    const block = e.target.closest('.makeup-info-block');
+    const sel = block ? block.querySelector('.mk-linked-select') : null;
+    if (sel) sel.style.display = e.target.checked ? 'block' : 'none';
+  }
+  if (e.target.classList && e.target.classList.contains('mk-etc')) {
+    const block = e.target.closest('.makeup-info-block');
+    const inp = block ? block.querySelector('.mk-etc-text') : null;
+    if (inp) inp.style.display = e.target.checked ? 'block' : 'none';
+  }
+});
+// 현재 기수에 등록된 일정을 엑셀로 다운로드
+function downloadCurrentSchedule() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  if (!schedules.length) { toast('등록된 일정이 없습니다', 'warn'); return; }
+  const cohortName = cohorts.find(c => c['기수ID'] === currentCohortId)?.['기수명'] || '기수';
+  const sorted = [...schedules].sort((a,b) => String(a['교육일']).localeCompare(String(b['교육일'])));
+  const wb = XLSX.utils.book_new();
+  const headers = ['교육명','교육일','시작시간','종료시간','장소','비고','강사명','교재종류','준비물','메모'];
+  const rows = sorted.map(s => headers.map(h => s[h] || ''));
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map(() => ({wch:16}));
+  XLSX.utils.book_append_sheet(wb, ws, '교육일정');
+  XLSX.writeFile(wb, cohortName + '_교육일정_' + todayLocalStr() + '.xlsx');
+  toast('다운로드 완료', 'success');
+}
+// 보강 방법 체크박스/연계 일정 선택을 일괄 저장
+async function saveMakeupInfo() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  const blocks = Array.from(document.querySelectorAll('.makeup-info-block'));
+  if (!blocks.length) { toast('저장할 일정이 없습니다', 'warn'); return; }
+  const updates = blocks.map(b => {
+    const scheduleId = b.dataset.schedule;
+    const methods = Array.from(b.querySelectorAll('.mk-method:checked')).map(c => c.value);
+    const linkedSelect = b.querySelector('.mk-linked-select');
+    const linkedScheduleId = methods.includes('NEXT') ? (linkedSelect ? linkedSelect.value : '') : '';
+    const etcInput = b.querySelector('.mk-etc-text');
+    const etcText = methods.includes('ETC') ? (etcInput ? etcInput.value.trim() : '') : '';
+    return { scheduleId, methods, linkedScheduleId, etcText };
+  });
+  try {
+    const result = await api('updateScheduleMakeupInfo', { updates });
+    toast(`${result.updated}건의 보강 정보가 반영되었습니다`, 'success');
+    await loadSchedules();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function saveScheduleInline() {
+  const cohortId = document.getElementById('sch-cohort').value;
+  const title = document.getElementById('sch-title').value.trim();
+  const date = document.getElementById('sch-date').value;
+  const startTime = document.getElementById('sch-start').value;
+  const endTime = document.getElementById('sch-end').value;
+  const place = document.getElementById('sch-place').value.trim();
+  const note = document.getElementById('sch-note').value.trim();
+  const instructors = document.getElementById('sch-instructors').value.trim();
+  const materials = Array.from(document.querySelectorAll('#sch-materials-group .sch-material-chk:checked')).map(c=>c.value).join(',');
+  const prep = document.getElementById('sch-prep').value.trim();
+  const memo = document.getElementById('sch-memo').value.trim();
+  if (!cohortId || !title || !date) { toast('기수, 교육명, 교육일은 필수입니다', 'error'); return; }
+  try {
+    await api('addSchedule', { cohortId, title, date, startTime, endTime, place, note, instructors, materials, prep, memo });
+    toast('일정이 등록되었습니다', 'success');
+    document.getElementById('sch-title').value = '';
+    document.getElementById('sch-date').value = '';
+    document.getElementById('sch-place').value = '';
+    document.getElementById('sch-note').value = '';
+    document.getElementById('sch-instructors').value = '';
+    document.getElementById('sch-prep').value = '';
+    document.getElementById('sch-memo').value = '';
+    document.querySelectorAll('#sch-materials-group .sch-material-chk').forEach(c => c.checked = false);
+    await loadSchedules();
+    populateScheduleFilter();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function saveScheduleFromModal() {
+  const cohortId = document.getElementById('sch-cohort-modal').value;
+  const title = document.getElementById('sch-title-modal').value.trim();
+  const date = document.getElementById('sch-date-modal').value;
+  const startTime = document.getElementById('sch-start-modal').value;
+  const endTime = document.getElementById('sch-end-modal').value;
+  const place = document.getElementById('sch-place-modal').value.trim();
+  const note = document.getElementById('sch-note-modal').value.trim();
+  if (!cohortId || !title || !date) { toast('기수, 교육명, 교육일은 필수입니다', 'error'); return; }
+  try {
+    await api('addSchedule', { cohortId, title, date, startTime, endTime, place, note });
+    toast('일정이 등록되었습니다', 'success');
+    closeModal('modal-add-schedule');
+    await loadSchedules();
+    populateScheduleFilter();
+  } catch(e) { toast(e.message, 'error'); }
+}
+function downloadScheduleTemplate() {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['교육명','교육일','시작시간','종료시간','장소','비고'],
+    ['1회차 - 코칭 기초','2025-07-05','09:00','18:00','KCC 교육장',''],
+    ['2회차 - 실습','2025-07-12','09:00','18:00','KCC 교육장',''],
+    ['3회차 - 피드백','2025-07-19','09:00','17:00','KCC 교육장','오후 단축'],
+  ]);
+  ws['!cols'] = [{wch:20},{wch:12},{wch:10},{wch:10},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, ws, '교육일정');
+  XLSX.writeFile(wb, '교육일정_등록양식.xlsx');
+  toast('양식 다운로드 완료', 'success');
+}
+let bulkSchData = [];
+document.addEventListener('change', function(e) {
+  if (e.target.id === 'bulk-sch-file') previewBulkSchedule(e.target.files[0]);
+});
+// 엑셀 값을 텍스트/시리얼 그대로 읽어 순수 정수 연산으로 변환 (Date 객체 미사용)
+function parseFlexibleDate(raw) {
+  if (raw === null || raw === undefined || raw === '') return '';
+  if (typeof raw === 'number') return excelSerialToYMD(raw);
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(s)) {
+    const p = s.split('/');
+    return p[0] + '-' + p[1].padStart(2,'0') + '-' + p[2].padStart(2,'0');
+  }
+  if (/^\d{4}\.\d{1,2}\.\d{1,2}$/.test(s)) {
+    const p = s.split('.');
+    return p[0] + '-' + p[1].padStart(2,'0') + '-' + p[2].padStart(2,'0');
+  }
+  if (/^\d{8}$/.test(s)) return s.slice(0,4) + '-' + s.slice(4,6) + '-' + s.slice(6,8);
+  if (/^\d{4,5}$/.test(s) && Number(s) > 40000) return excelSerialToYMD(s);
+  return s;
+}
+function parseFlexibleTime(raw) {
+  if (raw === null || raw === undefined || raw === '') return '';
+  if (typeof raw === 'number') {
+    // 엑셀의 시간값(0~1 사이 소수)을 텍스트 HH:MM 으로 변환
+    const totalMin = Math.round(raw * 24 * 60);
+    return String(Math.floor(totalMin/60)).padStart(2,'0') + ':' + String(totalMin%60).padStart(2,'0');
+  }
+  const s = String(raw).trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})/);
+  if (m) return m[1].padStart(2,'0') + ':' + m[2];
+  return s.substring(0,5);
+}
+function previewBulkSchedule(file) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    // cellDates 미사용: 엑셀 시리얼/텍스트를 그대로 읽어 순수 정수 연산으로 직접 변환한다.
+    const wb = XLSX.read(e.target.result, { type: 'binary' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
+    bulkSchData = rows.slice(1).filter(r => r[0] && r[1]).map(r => ({
+      title:     String(r[0]||'').trim(),
+      date:      parseFlexibleDate(r[1]),
+      startTime: parseFlexibleTime(r[2]) || '09:00',
+      endTime:   parseFlexibleTime(r[3]) || '18:00',
+      place:     String(r[4]||'').trim(),
+      note:      String(r[5]||'').trim(),
+    }));
+    const hasError = bulkSchData.some(r => !r.date);
+    const preview = document.getElementById('bulk-sch-preview');
+    preview.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">미리보기 (${bulkSchData.length}건)${hasError?'<span class="badge badge-red" style="margin-left:8px">날짜 오류 포함</span>':''}</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>교육명</th><th>교육일</th><th>시작</th><th>종료</th><th>장소</th></tr></thead>
+              <tbody>
+                ${bulkSchData.slice(0,10).map(s => `
+                  <tr>
+                    <td>${s.title}</td>
+                    <td style="color:${s.date?'inherit':'var(--danger)'}">
+                      ${s.date||'<b>날짜 오류</b>'}
+                    </td>
+                    <td class="mono">${s.startTime}</td>
+                    <td class="mono">${s.endTime}</td>
+                    <td>${s.place||'-'}</td>
+                  </tr>`).join('')}
+                ${bulkSchData.length>10?`<tr><td colspan="5" class="text-sm">... 외 ${bulkSchData.length-10}건</td></tr>`:''}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  };
+  reader.readAsBinaryString(file);
+}
+async function uploadBulkSchedule() {
+  const cohortId = document.getElementById('bulk-sch-cohort').value;
+  if (!cohortId) { toast('기수를 선택하세요', 'error'); return; }
+  if (!bulkSchData.length) { toast('파일을 먼저 업로드하세요', 'error'); return; }
+  const invalid = bulkSchData.filter(r => !r.date);
+  if (invalid.length) { toast(`날짜 오류가 있는 항목이 ${invalid.length}건 있습니다. 확인 후 다시 업로드하세요.`, 'error'); return; }
+  let success = 0;
+  for (const s of bulkSchData) {
+    try {
+      await api('addSchedule', { cohortId, ...s });
+      success++;
+    } catch(e) { /* 개별 오류 무시 */ }
+  }
+  toast(`${success}건의 일정이 등록되었습니다`, 'success');
+  bulkSchData = [];
+  document.getElementById('bulk-sch-file').value = '';
+  document.getElementById('bulk-sch-preview').innerHTML = '';
+  await loadSchedules();
+  populateScheduleFilter();
+}
+function openEditSchedule(scheduleId) {
+  const s = schedules.find(x => x['일정ID'] === scheduleId);
+  if (!s) return;
+  document.getElementById('edit-sch-id').value = scheduleId;
+  document.getElementById('edit-sch-title').value = s['교육명'] || '';
+  document.getElementById('edit-sch-date').value = String(s['교육일']||'').substring(0,10);
+  document.getElementById('edit-sch-start').value = String(s['시작시간']||'').substring(0,5);
+  document.getElementById('edit-sch-end').value = String(s['종료시간']||'').substring(0,5);
+  const place = String(s['장소']||'').trim();
+  document.getElementById('edit-sch-place').value = place;
+  document.getElementById('edit-sch-note').value = s['비고'] || '';
+  document.getElementById('edit-sch-instructors').value = s['강사명'] || '';
+  document.getElementById('edit-sch-prep').value = s['준비물'] || '';
+  document.getElementById('edit-sch-memo').value = s['메모'] || '';
+  const mats = String(s['교재종류']||'').split(',').map(x=>x.trim()).filter(Boolean);
+  document.querySelectorAll('#edit-sch-materials-group .sch-material-chk').forEach(c => c.checked = mats.includes(c.value));
+  openModal('modal-edit-schedule');
+}
+async function saveEditSchedule() {
+  const id = document.getElementById('edit-sch-id').value;
+  const title = document.getElementById('edit-sch-title').value.trim();
+  const date = document.getElementById('edit-sch-date').value;
+  const startTime = document.getElementById('edit-sch-start').value;
+  const endTime = document.getElementById('edit-sch-end').value;
+  const place = document.getElementById('edit-sch-place').value.trim();
+  const note = document.getElementById('edit-sch-note').value.trim();
+  const instructors = document.getElementById('edit-sch-instructors').value.trim();
+  const materials = Array.from(document.querySelectorAll('#edit-sch-materials-group .sch-material-chk:checked')).map(c=>c.value).join(',');
+  const prep = document.getElementById('edit-sch-prep').value.trim();
+  const memo = document.getElementById('edit-sch-memo').value.trim();
+  if (!title || !date) { toast('교육명과 교육일은 필수입니다', 'error'); return; }
+  try {
+    await api('updateSchedule', { scheduleId: id, title, date, startTime, endTime, place, note, instructors, materials, prep, memo });
+    toast('일정이 수정되었습니다', 'success');
+    closeModal('modal-edit-schedule');
+    await loadSchedules();
+    populateScheduleFilter();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deleteSchedule(id) {
+  if (!await uiConfirm('일정을 삭제하시겠습니까?')) return;
+  try {
+    await api('deleteSchedule', { scheduleId: id });
+    toast('삭제되었습니다', 'success');
+    await loadSchedules();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── Attendance ─────────────────────────────────────────────
+async function loadAttendance() {
+  if (!currentCohortId) return;
+  const scheduleId = document.getElementById('att-filter-schedule')?.value || '';
+  const status = document.getElementById('att-filter-status')?.value || '';
+  try {
+    let data = await api('getAttendance', { cohortId: currentCohortId, scheduleId });
+    if (status) data = data.filter(a => a['상태'] === status);
+    attendance = data;
+    renderAttendance(data);
+  } catch(e) { toast(e.message, 'error'); }
+}
+function renderAttendance(data) {
+  const tbody = document.getElementById('att-tbody');
+  if (!data.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">출결 기록이 없습니다</td></tr>'; return; }
+  tbody.innerHTML = data.map(a => {
+    const statusCls = { '참석':'badge-green','불참':'badge-red' }[a['상태']] || 'badge-gray';
+    const methodCls = a['등록방법'] === '보강인정' ? 'badge-warn' : 'badge-gray';
+    return `<tr>
+      <td><b>${a['이름']}</b></td>
+      <td>${String(a['교육일']).substring(0,10)}</td>
+      <td>${a['교육명']}</td>
+      <td><span class="badge ${statusCls}">${a['상태']}</span></td>
+      <td><span class="badge ${methodCls}">${a['등록방법']||'-'}</span></td>
+      <td class="text-sm">${a['비고']||''}</td>
+      <td class="edit-only">
+        <div class="btn-group">
+          <button class="btn btn-sm" onclick="openEditAtt(${jsArg(a['출결ID'])},${jsArg(a['상태'])},${jsArg(a['비고']||'')})">수정</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteAtt('${a['출결ID']}')">삭제</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+function openEditAtt(id, st, note) {
+  document.getElementById('edit-att-id').value = id;
+  document.getElementById('edit-status').value = st;
+  document.getElementById('edit-note').value = note;
+  openModal('modal-edit-att');
+}
+async function saveEditAtt() {
+  const id = document.getElementById('edit-att-id').value;
+  const st = document.getElementById('edit-status').value;
+  const note = document.getElementById('edit-note').value;
+  try {
+    await api('updateAttendance', { attendanceId: id, status: st, note });
+    toast('출결이 수정되었습니다', 'success');
+    closeModal('modal-edit-att');
+    loadAttendance();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deleteAtt(id) {
+  if (!await uiConfirm('출결 기록을 삭제하시겠습니까?')) return;
+  try {
+    await api('deleteAttendance', { attendanceId: id });
+    toast('삭제되었습니다', 'success');
+    loadAttendance();
+  } catch(e) { toast(e.message, 'error'); }
+}
+function populateScheduleFilter() {
+  const sel = document.getElementById('att-filter-schedule');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">전체 일정</option>' +
+    schedules.map(s => `<option value="${s['일정ID']}">${String(s['교육일']).substring(0,10)} ${s['교육명']}</option>`).join('');
+}
+function populateManualSelects() {
+  const stuSel = document.getElementById('manual-student');
+  const schSel = document.getElementById('manual-schedule');
+  if (stuSel) stuSel.innerHTML = '<option value="">선택</option>' + students.map(s => `<option value="${s['수강생ID']}" data-name="${s['이름']}">${s['이름']}</option>`).join('');
+  if (schSel) schSel.innerHTML = '<option value="">선택</option>' + schedules.map(s => `<option value="${s['일정ID']}" data-date="${String(s['교육일']).substring(0,10)}" data-title="${s['교육명']}" data-cid="${s['기수ID']}">${String(s['교육일']).substring(0,10)} ${s['교육명']}</option>`).join('');
+}
+async function submitManual() {
+  const stuSel = document.getElementById('manual-student');
+  const schSel = document.getElementById('manual-schedule');
+  const studentId = stuSel.value;
+  const scheduleId = schSel.value;
+  if (!studentId || !scheduleId) { toast('수강생과 일정을 선택하세요', 'error'); return; }
+  const opt = schSel.options[schSel.selectedIndex];
+  const stuOpt = stuSel.options[stuSel.selectedIndex];
+  const status = document.getElementById('manual-status').value;
+  const note = document.getElementById('manual-note').value;
+  try {
+    await api('manualAttendance', {
+      studentId, scheduleId, cohortId: opt.dataset.cid,
+      name: stuOpt.dataset.name, date: opt.dataset.date, title: opt.dataset.title,
+      status, note,
+    });
+    toast('출결이 저장되었습니다', 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+function exportAttendance() {
+  if (!attendance.length) { toast('출결 데이터가 없습니다', 'warn'); return; }
+  const wb = XLSX.utils.book_new();
+  const headers = ['이름','교육일','교육명','상태','등록방법','비고'];
+  const rows = attendance.map(a => [a['이름'],String(a['교육일']).substring(0,10),a['교육명'],a['상태'],a['등록방법'],a['비고']]);
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map(() => ({wch:16}));
+  XLSX.utils.book_append_sheet(wb, ws, '출결현황');
+  XLSX.writeFile(wb, '출결현황_' + todayLocalStr() + '.xlsx');
+  toast('다운로드 완료', 'success');
+}
+// ── 일괄 출결 처리 ─────────────────────────────────────────
+function populateBulkAttSchedule() {
+  const sel = document.getElementById('bulk-att-schedule');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">선택</option>' +
+    schedules.map(s => `<option value="${s['일정ID']}">${String(s['교육일']).substring(0,10)} ${s['교육명']}</option>`).join('');
+  if (cur) sel.value = cur;
+}
+function renderBulkStudentList() {
+  const scheduleId = document.getElementById('bulk-att-schedule').value;
+  const listEl = document.getElementById('bulk-att-student-list');
+  if (!scheduleId) { listEl.innerHTML = '<div class="empty"><div class="empty-text">교육 일정을 선택하세요</div></div>'; return; }
+  if (!students.length) { listEl.innerHTML = '<div class="empty"><div class="empty-text">등록된 수강생이 없습니다</div></div>'; return; }
+  listEl.innerHTML = students.map(s => `
+    <label class="bulk-student-row">
+      <input type="checkbox" class="bulk-att-chk" value="${s['수강생ID']}">
+      <span>${s['이름']}</span>
+      <span class="text-sm" style="margin-left:auto">${s['휴대폰']||''}</span>
+    </label>`).join('');
+}
+function toggleAllBulkStudents(check) {
+  document.querySelectorAll('.bulk-att-chk').forEach(c => c.checked = check);
+}
+async function submitBulkAttendance() {
+  const scheduleId = document.getElementById('bulk-att-schedule').value;
+  const status = document.getElementById('bulk-att-status').value;
+  const note = document.getElementById('bulk-att-note').value.trim();
+  const studentIds = Array.from(document.querySelectorAll('.bulk-att-chk:checked')).map(c => c.value);
+  if (!scheduleId) { toast('교육 일정을 선택하세요', 'error'); return; }
+  if (!studentIds.length) { toast('대상자를 1명 이상 선택하세요', 'error'); return; }
+  try {
+    const result = await api('bulkManualAttendance', { scheduleId, studentIds, status, cohortId: currentCohortId, note });
+    toast(`${result.total}명 처리 완료 (신규 ${result.created} / 수정 ${result.updated})`, 'success');
+    loadAttendance();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── 보강인정요청 ───────────────────────────────────────────
+function switchMakeupTab(name, btn) {
+  document.querySelectorAll('#page-makeup .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#page-makeup .tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('makeup-tab-' + name).classList.add('active');
+  if (name === 'enroll') loadMakeupEnrollRequests();
+}
+async function loadMakeupEnrollRequests() {
+  if (!currentCohortId) return;
+  const status = document.getElementById('makeup-enroll-filter-status')?.value || '대기';
+  try {
+    if (!allSchedulesForLinking.length) {
+      try { allSchedulesForLinking = await api('getSchedules', {}); } catch(e) {}
+    }
+    const data = await api('getMakeupEnrollRequests', { cohortId: currentCohortId, status });
+    renderMakeupEnrollRequests(data);
+  } catch(e) { toast(e.message, 'error'); }
+}
+function renderMakeupEnrollRequests(data) {
+  const tbody = document.getElementById('makeup-enroll-tbody');
+  if (!tbody) return;
+  if (!data.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">신청이 없습니다</td></tr>'; return; }
+  tbody.innerHTML = data.map(r => {
+    const origSch = allSchedulesForLinking.find(s => s['일정ID'] === r['원본일정ID']);
+    const linkedSch = allSchedulesForLinking.find(s => s['일정ID'] === r['연계일정ID']);
+    const origLabel = origSch ? (String(origSch['교육일']).substring(0,10)+' '+origSch['교육명']) : (r['원본일정ID']||'-');
+    const linkedLabel = linkedSch ? (String(linkedSch['교육일']).substring(0,10)+' '+linkedSch['교육명']) : '(미지정)';
+    const cls = {'대기':'badge-warn','확인':'badge-green'}[r['상태']]||'badge-gray';
+    const actions = r['상태'] === '대기'
+      ? `<span class="edit-only"><button class="btn btn-sm btn-success" onclick="confirmMakeupEnroll('${r['신청ID']}')">확인</button></span>`
+      : `<span class="text-sm">${r['처리자']||''} ${fmt(r['처리일시'])}</span>`;
+    return `<tr>
+      <td><b>${r['이름']}</b></td>
+      <td class="text-sm">${origLabel}</td>
+      <td class="text-sm">${linkedLabel}</td>
+      <td class="text-sm">${fmt(r['신청일시'])}</td>
+      <td><span class="badge ${cls}">${r['상태']}</span></td>
+      <td>${actions}</td>
+    </tr>`;
+  }).join('');
+}
+async function confirmMakeupEnroll(requestId) {
+  if (!await uiConfirm('해당 보강 수강신청을 확인 처리하시겠습니까?')) return;
+  try {
+    const result = await api('confirmMakeupEnroll', { requestId, adminName: adminSession?.name || '' });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast('확인 처리되었습니다', 'success');
+    loadMakeupEnrollRequests();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function loadMakeupRequests() {
+  if (!currentCohortId) return;
+  const status = document.getElementById('makeup-filter-status')?.value || '대기';
+  try {
+    const data = await api('getMakeupRequests', { cohortId: currentCohortId, status });
+    renderMakeupRequests(data);
+  } catch(e) { toast(e.message, 'error'); }
+}
+function renderMakeupRequests(data) {
+  const tbody = document.getElementById('makeup-tbody');
+  if (!data.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty">요청이 없습니다</td></tr>'; return; }
+  tbody.innerHTML = data.map(r => {
+    const cls = {'대기':'badge-warn','승인':'badge-green','거절':'badge-red'}[r['상태']]||'badge-gray';
+    const actions = r['상태'] === '대기'
+      ? `<div class="btn-group edit-only">
+           <button class="btn btn-sm btn-success" onclick="approveMakeup('${r['요청ID']}')">인정</button>
+           <button class="btn btn-sm btn-danger" onclick="rejectMakeup('${r['요청ID']}')">거절</button>
+         </div>`
+      : `<span class="text-sm">${r['처리자']||''} ${fmt(r['처리일시'])}</span>`;
+    return `<tr>
+      <td><b>${r['이름']}</b></td>
+      <td>${String(r['교육일']).substring(0,10)}</td>
+      <td>${r['교육명']}</td>
+      <td class="text-sm">${fmt(r['요청일시'])}</td>
+      <td><span class="badge ${cls}">${r['상태']}</span></td>
+      <td>${actions}</td>
+    </tr>`;
+  }).join('');
+}
+async function approveMakeup(requestId) {
+  if (!await uiConfirm('해당 요청을 보강 인정(참석 처리) 하시겠습니까?')) return;
+  try {
+    const result = await api('approveMakeup', { requestId, adminName: adminSession?.name || '' });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast('보강 인정 처리되었습니다', 'success');
+    loadMakeupRequests();
+    loadDashboardMakeup();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function rejectMakeup(requestId) {
+  if (!await uiConfirm('해당 요청을 거절하시겠습니까?')) return;
+  try {
+    const result = await api('rejectMakeup', { requestId, adminName: adminSession?.name || '' });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast('요청이 거절되었습니다', 'success');
+    loadMakeupRequests();
+    loadDashboardMakeup();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function loadDashboardMakeup() {
+  if (!currentCohortId) return;
+  try {
+    const data = await api('getMakeupRequests', { cohortId: currentCohortId, status: '대기' });
+    const el = document.getElementById('dash-makeup-list');
+    if (!data.length) { el.innerHTML = '<div class="empty"><div class="empty-text">대기중인 요청 없음</div></div>'; return; }
+    el.innerHTML = data.map(r => `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
+        <span>${r['이름']} · ${String(r['교육일']).substring(0,10)} ${r['교육명']}</span>
+        <div class="btn-group edit-only">
+          <button class="btn btn-sm btn-success" onclick="approveMakeup('${r['요청ID']}')">인정</button>
+          <button class="btn btn-sm btn-danger" onclick="rejectMakeup('${r['요청ID']}')">거절</button>
+        </div>
+      </div>`).join('');
+  } catch(e) { /* silent */ }
+}
+// ── 관리자 계정 관리 (마스터 관리자) ─────────────────────────
+let adminList = [];
+async function loadAdminList() {
+  try {
+    adminList = await api('getAdminList');
+    const isMaster = !!(adminSession && adminSession.isMaster);
+    renderAdminList(isMaster);
+    document.getElementById('admin-add-card').style.display = isMaster ? 'block' : 'none';
+    document.getElementById('admin-transfer-card').style.display = isMaster ? 'block' : 'none';
+    document.getElementById('rep-coach-card').style.display = isMaster ? 'block' : 'none';
+    if (isMaster) {
+      const sel = document.getElementById('transfer-target');
+      sel.innerHTML = adminList.filter(a => a['이름'] !== adminSession.name)
+        .map(a => `<option value="${a['이름']}">${a['이름']} (${a['이메일']})</option>`).join('');
+      // 대표코치 지정 대상: 마스터가 아닌 관리자만
+      const repSel = document.getElementById('rep-coach-select');
+      repSel.innerHTML = adminList.filter(a => a['마스터여부'] !== 'Y')
+        .map(a => `<option value="${a['이름']}">${a['이름']} (${a['이메일']})</option>`).join('')
+        || '<option value="">지정 가능한 관리자가 없습니다</option>';
+      const current = adminList.find(a => a['대표코치여부'] === 'Y');
+      document.getElementById('rep-coach-current').innerHTML = current
+        ? `현재 대표코치: <b>${current['이름']}</b> (${current['이메일']})`
+        : '현재 지정된 대표코치가 없습니다.';
+    }
+  } catch(e) { toast(e.message, 'error'); }
+}
+function renderAdminList(isMaster) {
+  const tbody = document.getElementById('admin-tbody');
+  tbody.innerHTML = adminList.map(a => `
+    <tr>
+      <td><b>${a['이름']}</b></td>
+      <td>${a['이메일']}</td>
+      <td>${a['마스터여부']==='Y' ? '<span class="badge badge-warn">마스터</span>' : (a['대표코치여부']==='Y' ? '<span class="badge badge-blue">대표코치</span>' : '<span class="badge badge-gray">일반</span>')}</td>
+      <td class="text-sm">${fmt(a['등록일시'])}</td>
+      <td>${isMaster && a['마스터여부']!=='Y' ? `<button class="btn btn-sm btn-danger" onclick="deleteAdminAccount(${jsArg(a['이름'])})">삭제</button>` : ''}</td>
+    </tr>`).join('');
+}
+async function addAdminAccount() {
+  const name = document.getElementById('new-admin-name').value.trim();
+  const email = document.getElementById('new-admin-email').value.trim();
+  if (!name || !email) { toast('이름과 이메일을 입력하세요', 'error'); return; }
+  try {
+    const result = await api('addAdminAccount', { requesterName: adminSession.name, name, email });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast('관리자 계정이 추가되었습니다', 'success');
+    document.getElementById('new-admin-name').value='';
+    document.getElementById('new-admin-email').value='';
+    loadAdminList();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deleteAdminAccount(targetName) {
+  if (!await uiConfirm(targetName + ' 관리자 계정을 삭제하시겠습니까?')) return;
+  try {
+    const result = await api('deleteAdminAccount', { requesterName: adminSession.name, targetName });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast('삭제되었습니다', 'success');
+    loadAdminList();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function assignRepCoach() {
+  const targetName = document.getElementById('rep-coach-select').value;
+  if (!targetName) { toast('지정할 관리자를 선택하세요', 'error'); return; }
+  if (!await uiConfirm(targetName + ' 님을 대표코치(화면 뷰어)로 지정하시겠습니까? 기존 지정은 자동 해제됩니다.')) return;
+  try {
+    const result = await api('setRepCoach', { requesterName: adminSession.name, targetName });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast(targetName + ' 님이 대표코치로 지정되었습니다', 'success');
+    loadAdminList();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function unassignRepCoach() {
+  if (!await uiConfirm('현재 대표코치 지정을 해제하시겠습니까?')) return;
+  try {
+    const result = await api('clearRepCoach', { requesterName: adminSession.name });
+    if (result.result !== 'OK') { toast(result.message || '처리 실패', 'error'); return; }
+    toast('대표코치 지정이 해제되었습니다', 'success');
+    loadAdminList();
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function requestMasterTransfer() {
+  const toName = document.getElementById('transfer-target').value;
+  if (!toName) { toast('이양 대상을 선택하세요', 'error'); return; }
+  try {
+    const result = await api('requestMasterTransfer', { fromName: adminSession.name, toName });
+    toast(result.message || '', result.result === 'SENT' ? 'success' : 'error');
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function confirmMasterTransfer() {
+  const toName = document.getElementById('transfer-target').value;
+  const otp = document.getElementById('transfer-otp').value.trim();
+  if (!toName || !otp) { toast('이양 대상과 인증 코드를 입력하세요', 'error'); return; }
+  if (!await uiConfirm(toName + ' 님에게 마스터 권한을 최종 이양하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) return;
+  try {
+    const result = await api('confirmMasterTransfer', { fromName: adminSession.name, toName, otp });
+    if (result.result !== 'OK') { toast(result.message || '이양 실패', 'error'); return; }
+    toast(result.message, 'success');
+    adminSession.isMaster = false;
+    sessionStorage.setItem('admin_session', JSON.stringify(adminSession));
+    document.getElementById('transfer-otp').value = '';
+    document.getElementById('admin-name-badge').textContent = adminSession.name + ' 관리자';
+    loadAdminList();
+  } catch(e) { toast(e.message, 'error'); }
+}
+// ── Dashboard ──────────────────────────────────────────────
+async function loadDashboard() {
+  if (!currentCohortId) return;
+  try {
+    const stats = await api('getStats', { cohortId: currentCohortId });
+    document.getElementById('s-total').textContent = stats.totalStudents;
+
+    // 다가오는 일정: 오늘 포함 앞으로 예정된 일정 중 가장 가까운 3개
+    const today = todayLocalStr();
+    const upcomingList = schedules
+      .filter(s => String(s['교육일']).substring(0,10) >= today)
+      .sort((a,b) => String(a['교육일']).localeCompare(String(b['교육일'])))
+      .slice(0, 3);
+    const dashSch = document.getElementById('today-schedules-dash');
+    if (upcomingList.length) {
+      dashSch.innerHTML = upcomingList.map(s => {
+        const d = String(s['교육일']).substring(0,10);
+        const instr = String(s['강사명']||'').trim();
+        const tag = d === today
+          ? '<span class="badge badge-green">오늘</span>'
+          : `<span class="badge badge-blue">${d}</span>`;
+        return `<div style="padding:10px 0; border-bottom:1px solid var(--border)">
+          <div style="font-weight:600">${s['교육명']} ${tag}</div>
+          <div class="text-sm">${s['시작시간']} ~ ${s['종료시간']}${s['장소']?' · '+s['장소']:''}</div>
+          ${instr?`<div class="text-sm">강사: ${instr}</div>`:''}
+        </div>`;
+      }).join('');
+    } else {
+      dashSch.innerHTML = '<div class="empty"><div class="empty-text">예정된 일정 없음</div></div>';
+    }
+
+    const recentAtt = await api('getAttendance', { cohortId: currentCohortId });
+    const recent = recentAtt.slice(-20).reverse();
+    const dashAtt = document.getElementById('recent-att-dash');
+    if (recent.length) {
+      dashAtt.innerHTML = recent.map(a => {
+        const cls = {'참석':'badge-green','불참':'badge-red'}[a['상태']]||'badge-gray';
+        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)"><span style="font-weight:500">${a['이름']}</span><span class="badge ${cls}">${a['상태']}</span></div>`;
+      }).join('');
+    } else {
+      dashAtt.innerHTML = '<div class="empty"><div class="empty-text">출결 기록 없음</div></div>';
+    }
+    loadDashboardMakeup();
+    loadModuleStatusDashboard();
+  } catch(e) { /* silent */ }
+}
+// ── 모듈별 수료 현황 (대시보드) ─────────────────────────────
+async function loadModuleStatusDashboard() {
+  if (!currentCohortId) return;
+  try {
+    const result = await api('getModuleStatus', { cohortId: currentCohortId });
+    (result.modules || []).forEach(m => {
+      const el = document.getElementById('mod-' + m.code);
+      const card = document.getElementById('module-card-' + m.code);
+      if (!el || !card) return;
+      card.classList.remove('module-before','module-confirm','module-done');
+      const sub = document.getElementById('mod-sub-' + m.code);
+      if (sub) sub.textContent = m.thresholdDate ? ('판정 기준일 ' + m.thresholdDate) : '판정 기간 미설정';
+      if (m.state === 'before') {
+        el.textContent = '종료 전';
+        el.className = 'stat-value';
+        el.style.color = 'var(--text3)';
+      } else if (m.state === 'confirm') {
+        el.textContent = '수료 확인';
+        el.style.color = 'var(--warn)';
+      } else {
+        el.textContent = (m.notCompletedCount||0) + '명 미수료';
+        el.style.color = (m.notCompletedCount||0) > 0 ? 'var(--danger)' : 'var(--accent2)';
+      }
+    });
+  } catch(e) { /* silent */ }
+}
+// ── Modal ──────────────────────────────────────────────────
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  if (id === 'modal-add-schedule') {
+    const sel = document.getElementById('sch-cohort-modal');
+    const opts = cohorts.map(c => `<option value="${c['기수ID']}"${c['기수ID']===currentCohortId?' selected':''}>${c['기수명']}</option>`).join('');
+    sel.innerHTML = '<option value="">선택</option>' + opts;
+  }
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m => {
+  m.addEventListener('click', function(e) { if (e.target === this) closeModal(this.id); });
+});
+// ── Tab ────────────────────────────────────────────────────
+function switchSchTab(name, btn) {
+  document.querySelectorAll('#page-schedule .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#page-schedule .tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('sch-tab-' + name).classList.add('active');
+  if (name === 'add' || name === 'excel') populateSchCohorts();
+}
+function populateSchCohorts() {
+  const opts = cohorts.map(c => `<option value="${c['기수ID']}"${c['기수ID']===currentCohortId?' selected':''}>${c['기수명']}</option>`).join('');
+  ['sch-cohort','bulk-sch-cohort'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '<option value="">선택</option>' + opts;
+  });
+}
+function switchAttTab(name, btn) {
+  document.querySelectorAll('#page-attendance .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#page-attendance .tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('att-tab-' + name).classList.add('active');
+  if (name === 'manual') populateManualSelects();
+  if (name === 'bulk') { populateBulkAttSchedule(); renderBulkStudentList(); }
+  if (name === 'matrix') initStudentAttendanceTab();
+}
+// ── 대상자별 출결 현황 (학습자 화면과 동일한 형태의 일정 리스트) ──
+async function initStudentAttendanceTab() {
+  const sel = document.getElementById('att-student-select');
+  document.getElementById('att-student-summary').innerHTML = '';
+  document.getElementById('att-student-timeline').innerHTML = '<div class="empty">대상자를 선택한 뒤 [조회]를 누르세요</div>';
+  if (!currentCohortId) { sel.innerHTML = '<option value="">기수를 먼저 선택하세요</option>'; return; }
+  try {
+    const stu = await api('getStudents', { cohortId: currentCohortId });
+    const active = (stu || []).filter(s => s['상태'] === '활성');
+    sel.innerHTML = '<option value="">대상자를 선택하세요</option>'
+      + active.map(s => `<option value="${s['수강생ID']}">${s['이름']}</option>`).join('');
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function queryStudentAttendance() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'error'); return; }
+  const studentId = document.getElementById('att-student-select').value;
+  if (!studentId) { toast('대상자를 선택하세요', 'error'); return; }
+  try {
+    const data = await api('getMyAttendance', { studentId, cohortId: currentCohortId });
+    renderStudentSummary(data.summary);
+    renderStudentTimeline(data.schedules);
+  } catch(e) { toast(e.message, 'error'); }
+}
+function renderStudentSummary(s) {
+  if (!s) { document.getElementById('att-student-summary').innerHTML = ''; return; }
+  document.getElementById('att-student-summary').innerHTML =
+    `<div class="btn-group">
+       <span class="badge badge-green">참석 ${s.attended}</span>
+       <span class="badge badge-red">불참 ${s.absent}</span>
+       <span class="badge badge-blue">출석률 ${s.rate}%</span>
+       <span class="badge badge-gray">예정 ${s.upcoming}</span>
+     </div>`;
+}
+// 학습자 화면과 동일한 형태로 렌더하되, 보강 메뉴·교재·메모는 표시하지 않는다.
+function renderStudentTimeline(schedules) {
+  const box = document.getElementById('att-student-timeline');
+  if (!schedules || !schedules.length) {
+    box.innerHTML = '<div class="empty">등록된 교육 일정이 없습니다</div>'; return;
+  }
+  const DOW = ['일','월','화','수','목','금','토'];
+  const sorted = schedules.slice().sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  box.innerHTML = sorted.map(s => {
+    const d = s.date || '';
+    let dateStr = d;
+    if (d.length >= 10) {
+      const y = parseInt(d.slice(0,4)), mo = parseInt(d.slice(5,7)), dy = parseInt(d.slice(8,10));
+      dateStr = mo + '.' + String(dy).padStart(2,'0') + ' (' + DOW[dowFromYMD(y, mo, dy)] + ')';
+    }
+    const todayMark = s.isToday ? '<span class="sv-today"> · 오늘</span>' : '';
+    let chip, dotCls;
+    if (s.isToday)      { chip = '<span class="sv-chip sv-chip-today">오늘</span>';       dotCls = 'today'; }
+    else if (!s.isPast) { chip = '<span class="sv-chip sv-chip-upcoming">예정</span>';    dotCls = 'upcoming'; }
+    else if (s.status === '참석') { chip = '<span class="sv-chip sv-chip-present">참석</span>'; dotCls = 'present'; }
+    else                { chip = '<span class="sv-chip sv-chip-absent">불참</span>';       dotCls = 'absent'; }
+    const timeRange = (s.startTime && s.endTime) ? s.startTime + '–' + s.endTime : '';
+    const place = s.place ? ' · ' + s.place : '';
+    const instr = s.instructors ? ' · 강사 ' + s.instructors : '';
+    return '<div class="sv-item">'
+      + '<div class="sv-dot ' + dotCls + '"></div>'
+      + '<div class="sv-card">'
+      +   '<div class="sv-left">'
+      +     '<div class="sv-date">' + dateStr + todayMark + '</div>'
+      +     '<div class="sv-title">' + (s.title || '') + '</div>'
+      +     '<div class="sv-meta">' + (timeRange + place + instr) + '</div>'
+      +   '</div>'
+      +   '<div class="sv-right">' + chip + '</div>'
+      + '</div></div>';
+  }).join('');
+}
+function switchStudentTab(name, btn) {
+  document.querySelectorAll('#page-students .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#page-students .tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('stu-tab-' + name).classList.add('active');
+}
+// ── Toast ──────────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast toast-' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 3000);
+}
+// ── Util ───────────────────────────────────────────────────
+function fmt(v) {
+  if (!v) return '-';
+  const s = String(v);
+  return s.length >= 10 ? s.substring(0,10) : s;
+}
+// ── Portal Admin (접속코드 관리) ─────────────────────────────
+let portalAccounts = [];
+async function loadPortalPage() {
+  if (!currentCohortId) return;
+  try {
+    portalAccounts = await api('getPortalAccounts', { cohortId: currentCohortId });
+    renderPortalAccounts();
+    showPortalUrl();
+  } catch(e) { toast(e.message, 'error'); }
+}
+function renderPortalAccounts() {
+  const tbody = document.getElementById('portal-tbody');
+  if (!portalAccounts.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">발급된 접속코드가 없습니다. 「접속코드 일괄 생성」을 눌러주세요.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = portalAccounts.map(a => `
+    <tr>
+      <td><b>${a['이름']}</b></td>
+      <td><span class="mono" style="font-size:16px;font-weight:700;letter-spacing:0.12em;background:var(--accent-light);padding:3px 10px;border-radius:4px;color:var(--accent);">${a['접속코드']}</span></td>
+      <td class="text-sm">${fmt(a['생성일시'])}</td>
+      <td class="text-sm">${a['최근접속'] ? fmt(a['최근접속']) : '<span style="color:var(--text3)">미접속</span>'}</td>
+      <td class="edit-only"><button class="btn btn-sm btn-danger" onclick="deletePortalAccount(${jsArg(a['계정ID'])},${jsArg(a['이름'])})">삭제</button></td>
+    </tr>
+  `).join('');
+}
+async function generatePortalAccess() {
+  if (!currentCohortId) { toast('기수를 먼저 선택하세요', 'warn'); return; }
+  try {
+    const result = await api('generatePortalAccess', { cohortId: currentCohortId });
+    toast(`${result.created}건 신규 생성 완료 (기존 포함 총 ${result.accounts.length}명)`, 'success');
+    portalAccounts = await api('getPortalAccounts', { cohortId: currentCohortId });
+    renderPortalAccounts();
+    showPortalUrl();
+    const resultEl = document.getElementById('portal-result');
+    if (result.created > 0) {
+      resultEl.style.display = 'block';
+      resultEl.innerHTML = `<div style="background:var(--accent2-light);border:1px solid rgba(90,138,44,0.3);border-radius:var(--radius);padding:14px 20px;font-size:13px;color:#2a5a0c;">✓ ${result.created}명에게 접속코드가 새로 발급되었습니다.</div>`;
+      setTimeout(() => { resultEl.style.display = 'none'; }, 4000);
+    }
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deletePortalAccount(id, name) {
+  if (!await uiConfirm(`${name}님의 접속코드를 삭제하시겠습니까?`)) return;
+  try {
+    await api('deletePortalAccount', { accountId: id });
+    toast('삭제되었습니다', 'success');
+    loadPortalPage();
+  } catch(e) { toast(e.message, 'error'); }
+}
+function exportPortalCodes() {
+  if (!portalAccounts.length) { toast('데이터가 없습니다', 'warn'); return; }
+  const wb = XLSX.utils.book_new();
+  const cohortName = cohorts.find(c => c['기수ID'] === currentCohortId)?.['기수명'] || '기수';
+  const rows = [
+    ['이름','접속코드','생성일','최근접속'],
+    ...portalAccounts.map(a => [a['이름'], a['접속코드'], fmt(a['생성일시']), a['최근접속'] ? fmt(a['최근접속']) : '미접속'])
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:12},{wch:12},{wch:14},{wch:14}];
+  XLSX.utils.book_append_sheet(wb, ws, '접속코드목록');
+  XLSX.writeFile(wb, cohortName + '_접속코드_' + todayLocalStr() + '.xlsx');
+  toast('다운로드 완료', 'success');
+}
+function showPortalUrl() {
+  const card = document.getElementById('portal-url-card');
+  const input = document.getElementById('portal-url-display');
+  if (!card || !input) return;
+  // 운영 버전: 웹앱 URL + '?page=portal'. 데모: 같은 폴더의 portal.html
+  try { input.value = new URL('portal.html', location.href).href; } catch(e) { input.value = 'portal.html'; }
+  card.style.display = 'block';
+}
+function copyPortalUrl() {
+  const input = document.getElementById('portal-url-display');
+  navigator.clipboard.writeText(input.value)
+    .then(() => toast('URL이 복사되었습니다', 'success'))
+    .catch(() => { input.select(); document.execCommand('copy'); toast('복사됨', 'success'); });
+}
+
+
+// ══════════════════════════════════════════════════════════════
+//  포트폴리오 데모 전용 기능
+// ══════════════════════════════════════════════════════════════
+// onclick 속성 안에 넣을 문자열 인자를 안전하게 인코딩 (따옴표·줄바꿈 대응)
+function jsArg(v) {
+  return JSON.stringify(String(v == null ? '' : v)).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+// 첫 화면: 오늘이 기간에 포함된(진행 중) 기수를 자동 선택해 대시보드를 채운다
+function selectDefaultCohort() {
+  if (!cohorts.length || currentCohortId) return;
+  const today = todayLocalStr();
+  const running = cohorts.find(c => String(c['시작일']) <= today && today <= String(c['종료일']));
+  const target = running || cohorts[cohorts.length - 1];
+  document.getElementById('global-cohort').value = target['기수ID'];
+  onCohortChange();
+}
+// 현재 보고 있는 화면의 데이터를 다시 불러온다 (기수 변경 · 포털에서 돌아왔을 때)
+function refreshActivePage() {
+  const active = document.querySelector('.page.active');
+  const id = active ? active.id.replace('page-', '') : '';
+  if (id === 'attendance') {
+    loadAttendance();
+    const mtab = document.getElementById('att-tab-matrix');
+    if (mtab && mtab.classList.contains('active')) initStudentAttendanceTab();
+  }
+  if (id === 'makeup') { loadMakeupRequests(); loadMakeupEnrollRequests(); }
+  if (id === 'portal') loadPortalPage();
+  if (id === 'cohort') renderCohorts();
+  if (id === 'qrcheckin') onQrCohortChange();
+}
+// 모바일 사이드바
+function toggleSidebar() {
+  const open = !document.getElementById('sidebar').classList.contains('open');
+  document.getElementById('sidebar').classList.toggle('open', open);
+  document.getElementById('nav-backdrop').classList.toggle('open', open);
+}
+function closeSidebar() {
+  const sb = document.getElementById('sidebar');
+  if (!sb) return;
+  sb.classList.remove('open');
+  document.getElementById('nav-backdrop').classList.remove('open');
+}
+// 학습자 포털 미리보기 (같은 데이터를 공유하는 휴대폰 화면)
+function openPortalDemo() {
+  const layer = document.getElementById('portal-demo');
+  const frame = document.getElementById('portal-frame');
+  if (!frame.getAttribute('src')) frame.setAttribute('src', 'portal.html');
+  layer.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+async function closePortalDemo() {
+  document.getElementById('portal-demo').hidden = true;
+  document.body.style.overflow = '';
+  if (!currentCohortId) return;
+  await Promise.all([loadStudents(), loadSchedules()]);
+  loadDashboard();
+  refreshActivePage();
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('portal-demo').hidden) closePortalDemo();
+});
+// 데모 데이터 초기화
+async function resetDemo() {
+  if (!(await uiConfirm('데모 데이터를 처음 상태로 되돌릴까요?\n이 브라우저에서 바꾼 내용(출결 · 보강 처리 · 등록 · 삭제)이 모두 사라집니다.'))) return;
+  GAS.reset();
+  location.reload();
+}
+// QR 리더기 시뮬레이션: 실제 리더기처럼 키 이벤트를 한 글자씩 보낸 뒤 Enter를 보낸다
+async function populateQrSimStudents(cohortId) {
+  const sel = document.getElementById('qr-sim-student');
+  if (!sel) return;
+  if (!cohortId) { sel.innerHTML = '<option value="">기수를 먼저 선택하세요</option>'; return; }
+  try {
+    const list = await api('getStudents', { cohortId });
+    sel.innerHTML = list.filter(s => s['상태'] === '활성')
+      .map(s => `<option value="${s['QR코드']}">${s['이름']} · ${s['QR코드']}</option>`).join('');
+  } catch(e) { sel.innerHTML = '<option value="">수강생을 불러오지 못했습니다</option>'; }
+}
+async function simulateQrScan() {
+  const val = document.getElementById('qr-sim-student').value;
+  if (!val) { toast('수강생을 선택하세요', 'warn'); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  for (const ch of val) {
+    const code = /[0-9]/.test(ch) ? 'Digit' + ch : 'Key' + ch.toUpperCase();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ch, code, bubbles: true }));
+    await new Promise(r => setTimeout(r, 18));
+  }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+}
+(function () {
+  const original = onQrCohortChange;
+  onQrCohortChange = async function () {
+    await original();
+    populateQrSimStudents(document.getElementById('qr-cohort').value);
+  };
+})();
+// QR 체크인 화면을 열 때 상단에서 고른 기수를 기본값으로 사용
+(function () {
+  const originalGoPage = goPage;
+  goPage = function (id) {
+    if (id === 'qrcheckin') {
+      populateCohortSelects();
+      const qc = document.getElementById('qr-cohort');
+      if (qc && !qc.value && currentCohortId) qc.value = currentCohortId;
+    }
+    originalGoPage(id);
+  };
+})();
+// 데모 메일함: 실제 발송 대신 화면에 표시
+function renderDemoOutbox() {
+  const box = document.getElementById('demo-outbox');
+  if (!box) return;
+  const list = GAS.outbox();
+  if (!list.length) {
+    box.innerHTML = '<div class="empty"><div class="empty-text">발송된 메일이 없습니다.<br>학습자 포털에서 보강 요청을 보내거나 마스터 권한 이양을 요청하면 여기에 표시됩니다.</div></div>';
+    return;
+  }
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  box.innerHTML = list.map(m => `<div class="outbox-item">
+      <div><b>${esc(m.subject)}</b></div>
+      <div class="text-sm">받는 사람: ${esc(m.to)} · ${esc(m.at)}</div>
+      <pre>${esc(m.body)}</pre>
+    </div>`).join('');
+}
+GAS.on(ev => {
+  if (ev.type !== 'mail') return;
+  const m = ev.mail;
+  if (/인증 코드/.test(m.subject)) {
+    uiDialog({ title: '📧 메일 발송 (데모)', message: '받는 사람: ' + m.to + '\n제목: ' + m.subject + '\n\n' + m.body,
+      note: '운영 버전에서는 실제 이메일로 발송됩니다. 데모에서는 내용을 화면에 보여드립니다.', cancelValue: true });
+  } else {
+    toast('📧 관리자 알림 메일 발송: ' + m.subject.replace('[루멘코칭아카데미] ', ''), 'info');
+  }
+  renderDemoOutbox();
+});
+</script>
+</body>
+</html>
